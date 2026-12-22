@@ -1,0 +1,95 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import { BufferAttribute, BufferGeometry, MathUtils, PMREMGenerator, Points, PointsMaterial, Scene } from 'three'
+import { Sky } from 'three/examples/jsm/objects/Sky.js'
+import { skyState, useStore } from '../store.js'
+import { makeRng } from '../lib/textures.js'
+import { sampleTime } from '../lib/timeOfDay.js'
+
+function makeSky() {
+  const sky = new Sky()
+  sky.scale.setScalar(450000)
+  // the stock sky shader is very bright; halve it so it matches the lit scene
+  sky.material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      'gl_FragColor = vec4( texColor, 1.0 );',
+      'gl_FragColor = vec4( texColor * 0.4, 1.0 );',
+    )
+  }
+  return sky
+}
+
+function setSky(sky, t) {
+  const u = sky.material.uniforms
+  u.sunPosition.value.copy(t.sunDir)
+  u.turbidity.value = MathUtils.lerp(4, 10, t.golden)
+  u.rayleigh.value = MathUtils.lerp(1.2, 2.6, t.golden)
+  u.mieCoefficient.value = MathUtils.lerp(0.004, 0.012, t.golden)
+  u.mieDirectionalG.value = 0.82
+}
+
+function makeStars() {
+  const rng = makeRng(7)
+  const n = 1800
+  const pos = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    const theta = rng() * Math.PI * 2
+    const y = 0.05 + rng() * 0.95 // upper hemisphere only
+    const r = Math.sqrt(1 - y * y)
+    pos.set([Math.cos(theta) * r * 2500, y * 2500, Math.sin(theta) * r * 2500], i * 3)
+  }
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new BufferAttribute(pos, 3))
+  const mat = new PointsMaterial({
+    size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false,
+  })
+  const stars = new Points(geo, mat)
+  stars.frustumCulled = false
+  return stars
+}
+
+/**
+ * Procedural sky that follows the clock. The same sky is also baked into a
+ * reflection map (scene.environment) so glass and metal mirror the real sky.
+ */
+export default function SkyDome() {
+  const { gl, scene } = useThree()
+  const sky = useMemo(makeSky, [])
+  const stars = useMemo(makeStars, [])
+  const envSky = useMemo(makeSky, [])
+  const envScene = useMemo(() => new Scene().add(envSky), [envSky])
+  const pmrem = useMemo(() => new PMREMGenerator(gl), [gl])
+  const envTarget = useRef(null)
+  const lastHour = useRef(NaN)
+
+  useEffect(
+    () => () => {
+      envTarget.current?.dispose()
+      pmrem.dispose()
+      scene.environment = null
+    },
+    [pmrem, scene],
+  )
+
+  useFrame(() => {
+    const { hour } = useStore.getState()
+    stars.material.opacity = Math.min(1, skyState.night * 1.1)
+    if (Math.abs(hour - lastHour.current) < 0.03) return
+    lastHour.current = hour
+
+    const t = sampleTime(hour)
+    setSky(sky, t)
+    setSky(envSky, t)
+    const next = pmrem.fromScene(envScene, 0, 0.1, 1000)
+    envTarget.current?.dispose()
+    envTarget.current = next
+    scene.environment = next.texture
+  })
+
+  return (
+    <>
+      <primitive object={sky} />
+      <primitive object={stars} />
+    </>
+  )
+}

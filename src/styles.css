@@ -1,0 +1,81 @@
+:root {
+  --accent: #7c5cff;
+  --accent2: #20c5d9;
+  --ink: #e9ecf5;
+  --muted: #9aa3b8;
+  --glass: rgba(16, 20, 34, 0.62);
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #0b1226; }
+body { font: 13px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; color: var(--ink); }
+canvas { display: block; }
+
+.panel {
+  position: fixed; left: 14px; top: 14px; width: 250px; padding: 14px 14px 10px;
+  background: var(--glass); backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 14px; z-index: 2;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  animation: slide-in 0.8s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes slide-in { from { opacity: 0; transform: translateX(-24px); } }
+h1 { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+h1 span {
+  display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  background: linear-gradient(90deg, var(--accent2), var(--accent)); -webkit-background-clip: text; color: transparent;
+}
+h2 { display: flex; justify-content: space-between; margin: 10px 0 6px; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+h2 b { color: var(--ink); text-transform: none; letter-spacing: 0; }
+section + section { border-top: 1px solid rgba(255, 255, 255, 0.08); margin-top: 10px; padding-top: 2px; }
+
+.row { display: flex; gap: 6px; }
+button {
+  flex: 1; padding: 7px 8px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer;
+  transition: transform 0.15s, background 0.2s, border-color 0.2s;
+}
+button:hover { background: rgba(124, 92, 255, 0.3); border-color: var(--accent); transform: translateY(-1px); }
+button:active { transform: translateY(0) scale(0.97); }
+
+.time {
+  width: 100%; height: 8px; margin: 4px 0 8px; appearance: none; border-radius: 6px; outline: none;
+  background: linear-gradient(90deg, #0b1226 0%, #0b1226 18%, #f3a35c 28%, #8fc6ff 40%, #8fc6ff 62%, #ff8a3d 76%, #3a2a5c 86%, #0b1226 100%);
+}
+.time::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); cursor: grab; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.time::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); cursor: grab; }
+
+.swatches { display: flex; gap: 8px; }
+.swatch { flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.swatch.on { border-color: #fff; box-shadow: 0 0 0 2px var(--accent), 0 0 14px var(--accent); }
+
+.toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; padding-top: 10px; }
+.toggle { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; user-select: none; }
+.toggle input { display: none; }
+.toggle .track { position: relative; flex: 0 0 auto; width: 26px; height: 15px; border-radius: 10px; background: rgba(255, 255, 255, 0.18); transition: background 0.2s; }
+.toggle .track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; transition: transform 0.2s; }
+.toggle input:checked + .track { background: linear-gradient(90deg, var(--accent2), var(--accent)); }
+.toggle input:checked + .track::after { transform: translateX(11px); }
+section > .toggle { margin-top: 2px; }
+
+.hint { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
+
+.note { position: fixed; left: 0; right: 0; bottom: 0; padding: 4px 8px; text-align: center; font-size: 11px; background: rgba(10, 14, 26, 0.6); color: var(--muted); z-index: 2; }
+.note a { color: var(--accent2); }
+
+.place { font: 11px system-ui; color: #111; background: rgba(255, 255, 255, 0.88); padding: 1px 6px; border-radius: 4px; white-space: nowrap; border: 1px solid #999; pointer-events: none; animation: pop 0.4s ease both; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
+
+.loader { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; gap: 14px; justify-items: center; background: radial-gradient(circle at 50% 40%, #1a2347, #0b1226); }
+.loader-title { font-size: 28px; font-weight: 800; letter-spacing: 0.3em; text-transform: uppercase; background: linear-gradient(90deg, var(--accent2), var(--accent)); -webkit-background-clip: text; color: transparent; }
+.loader-bar { width: 220px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.loader-bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent2), var(--accent)); transition: width 0.3s; }
+
+@media (max-width: 600px) { .panel { width: calc(100% - 28px); } .note { font-size: 10px; } }
+
+.floors { position: fixed; right: 14px; top: 50%; transform: translateY(-50%); z-index: 2; display: flex; flex-direction: column; gap: 4px; width: 62px; padding: 10px 8px; background: var(--glass); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); animation: slide-in-r .8s .2s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes slide-in-r { from { opacity: 0; transform: translate(24px, -50%); } }
+.floors-title { text-align: center; font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; min-height: 24px; }
+.floors .fl { padding: 5px 0; font-size: 12px; }
+.floors .fl.on, .seg .on { background: linear-gradient(135deg, var(--accent2), var(--accent)); border-color: transparent; }
+.seg { display: flex; gap: 3px; margin-top: 6px; }
+.seg button { padding: 4px 0; font-size: 10px; }
+@media (max-width: 600px) { .floors { top: auto; bottom: 34px; transform: none; flex-direction: row; flex-wrap: wrap; width: auto; max-width: calc(100% - 28px); right: 14px; } .floors-title { width: 100%; } }
