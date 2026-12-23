@@ -13,7 +13,7 @@ export default function Lighting() {
   const hemi = useRef()
   const fog = useMemo(() => new Fog('#d9e3ea', 650, 2300), [])
   const lastHour = useRef(NaN)
-  const frame = useRef(0)
+  const shadowHour = useRef(NaN)
 
   useEffect(() => {
     scene.fog = fog
@@ -45,12 +45,15 @@ export default function Lighting() {
       scene.environmentIntensity = t.envIntensity
       skyState.night = t.night
       skyState.golden = t.golden
-      shadowBus.dirty = true
+      // while the day plays, redraw shadows only every few sim-minutes
+      if (!(Math.abs(hour - shadowHour.current) < 0.12)) {
+        shadowHour.current = hour
+        shadowBus.dirty = true
+      }
     }
 
     // Shadow map is the most expensive pass: redraw it only when something moved.
-    frame.current++
-    if (shadowBus.dirty || (shadowBus.animating > 0 && frame.current % 3 === 0)) {
+    if (shadowBus.dirty) {
       gl.shadowMap.needsUpdate = true
       shadowBus.dirty = false
     }
@@ -62,7 +65,7 @@ export default function Lighting() {
       <directionalLight
         ref={sun}
         castShadow
-        shadow-mapSize={[4096, 4096]}
+        shadow-mapSize={[2048, 2048]}
         shadow-bias={-4e-4}
         shadow-normalBias={0.35}
         shadow-camera-left={-260}

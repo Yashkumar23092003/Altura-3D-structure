@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Color, Matrix4, Object3D } from 'three'
 import deco from '../data/deco.json'
-import { shadowBus, skyState, useStore } from '../store.js'
+import { skyState, useStore } from '../store.js'
 import { CAR_COLORS } from '../lib/themes.js'
 import { makeRng } from '../lib/textures.js'
 import { buildLanes, carPose, spawnTraffic } from '../lib/traffic.js'
@@ -58,13 +58,6 @@ export default function Cars() {
     parts[0].current.instanceColor.needsUpdate = true
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // moving traffic needs the shadow map refreshed as it moves
-  useEffect(() => {
-    if (!traffic) return
-    shadowBus.animating++
-    return () => void shadowBus.animating--
-  }, [traffic])
-
   useFrame(({ clock }) => {
     parts.forEach((r) => (r.current.count = traffic ? TOTAL : PARKED.length))
     head.current.visible = tail.current.visible = traffic
@@ -93,7 +86,7 @@ export default function Cars() {
   return (
     <group>
       {PARTS.map((p, k) => (
-        <instancedMesh key={k} ref={parts[k]} args={[null, null, TOTAL]} castShadow receiveShadow frustumCulled={false}>
+        <instancedMesh key={k} ref={parts[k]} args={[null, null, TOTAL]} receiveShadow frustumCulled={false}>
           <boxGeometry args={p.size} />
           <meshStandardMaterial color="#ffffff" {...p.material} />
         </instancedMesh>

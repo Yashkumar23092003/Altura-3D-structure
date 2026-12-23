@@ -8,16 +8,19 @@ export const useStore = create((set) => ({
   season: 'summer', // tree palette, see lib/themes.js
   labels: false, // place-name tags
   traffic: true, // moving cars
-  effects: true, // AO + bloom + vignette
+  effects: false, // AO + bloom + vignette; heavy on integrated GPUs, so opt-in
   autoRotate: false,
   buildKey: 0, // bump to replay the floor-by-floor build animation
-  floor: null, // null = whole tower, otherwise 0 (ground) .. 11
+  floor: null, // null = whole tower, -3..-1 basements, 0 (ground) .. 11
   floorMode: 'cut', // 'cut' hides floors above, 'only' shows just that floor
   viewRequest: { id: 0, name: 'tower', floor: null }, // bump id to fly the camera
 
   set: (patch) => set(patch),
   replayBuild: () => set((s) => ({ buildKey: s.buildKey + 1 })),
-  flyTo: (name) => set((s) => ({ viewRequest: { id: s.viewRequest.id + 1, name, floor: null } })),
+  flyTo: (name) => set((s) => ({
+    floor: s.floor < 0 ? null : s.floor, // leave the basement when flying elsewhere
+    viewRequest: { id: s.viewRequest.id + 1, name, floor: null },
+  })),
   /** Select a floor (or null for all) and fly the camera to it. */
   selectFloor: (floor) =>
     set((s) => ({
@@ -27,7 +30,7 @@ export const useStore = create((set) => ({
 }))
 
 /** Tiny bridge so animated things can ask the sun to re-render its shadow map. */
-export const shadowBus = { dirty: true, animating: 0 }
+export const shadowBus = { dirty: true }
 
 /** Per-frame readable sky values (written by Lighting, read by windows/headlights). */
 export const skyState = { night: 0, golden: 0 }

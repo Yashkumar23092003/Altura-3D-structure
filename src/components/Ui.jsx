@@ -2,6 +2,7 @@ import { useProgress } from '@react-three/drei'
 import { useStore } from '../store.js'
 import { SEASONS, THEMES } from '../lib/themes.js'
 import { FLOORS } from '../lib/interior.js'
+import { BASEMENTS } from '../lib/basement.js'
 import { clockLabel } from '../lib/timeOfDay.js'
 
 function Loader() {
@@ -48,14 +49,20 @@ function FloorPicker() {
   const selectFloor = useStore((s) => s.selectFloor)
   const set = useStore((s) => s.set)
   const label = (i) => (i === 0 ? 'G' : i)
+  const title = floor === null ? 'All floors' : floor < 0 ? `Basement ${-floor}` : floor === 0 ? 'Ground floor' : `Floor ${floor}`
 
   return (
     <aside className="floors">
-      <div className="floors-title">{floor === null ? 'All floors' : floor === 0 ? 'Ground floor' : `Floor ${floor}`}</div>
+      <div className="floors-title">{title}</div>
       <button className={floor === null ? 'fl on' : 'fl'} onClick={() => selectFloor(null)}>All</button>
       {[...FLOORS].reverse().map((f) => (
         <button key={f.floor} className={floor === f.floor ? 'fl on' : 'fl'} onClick={() => selectFloor(f.floor)}>
           {label(f.floor)}
+        </button>
+      ))}
+      {BASEMENTS.map((b) => (
+        <button key={b.floor} className={floor === b.floor ? 'fl on' : 'fl'} onClick={() => selectFloor(b.floor)} title={`Parking basement ${-b.floor}`}>
+          B{-b.floor}
         </button>
       ))}
       <div className="seg">
@@ -112,7 +119,7 @@ export default function Ui() {
       </aside>
 
       <footer className="note">
-        Illustrative only, not the approved design. Facade, heights, interiors, trees and vehicles are assumed. Map data ©{' '}
+        Illustrative only, not the approved design. Facade, heights, interiors, trees and vehicles are assumed; basement parking is simplified from drawings. Map data ©{' '}
         <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
       </footer>
     </>

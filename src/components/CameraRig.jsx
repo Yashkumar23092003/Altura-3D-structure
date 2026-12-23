@@ -5,6 +5,7 @@ import { Vector3 } from 'three'
 import { useStore } from '../store.js'
 import area from '../data/area.json'
 import { FLOORS } from '../lib/interior.js'
+import { BASEMENTS } from '../lib/basement.js'
 
 const [CX, CZ] = area.centre
 const VIEWS = {
@@ -13,6 +14,10 @@ const VIEWS = {
 }
 /** Look down at a floor from a high angle so the interior is visible. */
 function floorView(index) {
+  if (index < 0) {
+    const { y } = BASEMENTS[-index - 1]
+    return { pos: [28, y + 72, 58], target: [-1, y, 2] }
+  }
   const f = FLOORS[index]
   const cx = (f.x[0] + f.x[1]) / 2
   const cz = (f.z[0] + f.z[1]) / 2

@@ -17,7 +17,7 @@ const FADE_SECONDS = 1.2
 
 /** A lumpy, smooth-shaded leaf blob. */
 function makeCanopyGeometry() {
-  const geo = new IcosahedronGeometry(1, 1)
+  const geo = new IcosahedronGeometry(1, 0)
   geo.deleteAttribute('normal')
   geo.deleteAttribute('uv')
   const pos = geo.attributes.position

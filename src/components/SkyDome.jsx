@@ -74,7 +74,7 @@ export default function SkyDome() {
   useFrame(() => {
     const { hour } = useStore.getState()
     stars.material.opacity = Math.min(1, skyState.night * 1.1)
-    if (Math.abs(hour - lastHour.current) < 0.03) return
+    if (Math.abs(hour - lastHour.current) < 0.25) return // the reflection bake is costly
     lastHour.current = hour
 
     const t = sampleTime(hour)

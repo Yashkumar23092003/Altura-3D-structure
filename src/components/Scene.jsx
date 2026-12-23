@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { ACESFilmicToneMapping, NoToneMapping } from 'three'
 import { useStore } from '../store.js'
+import Basement from './Basement.jsx'
 import CameraRig from './CameraRig.jsx'
 import Cars from './Cars.jsx'
 import City from './City.jsx'
@@ -25,10 +26,11 @@ function ToneMappingSwitch({ effects }) {
 
 export default function Scene() {
   const effects = useStore((s) => s.effects)
+  const underground = useStore((s) => s.floor !== null && s.floor < 0)
   return (
     <Canvas
       shadows="percentage"
-      dpr={[1, 2]}
+      dpr={1}
       camera={{ fov: 38, near: 1, far: 4000 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
     >
@@ -36,12 +38,16 @@ export default function Scene() {
       <Suspense fallback={null}>
         <SkyDome />
         <Lighting />
-        <City />
+        {/* the surroundings are hidden to look into the basements */}
+        <group visible={!underground}>
+          <City />
+          <Trees />
+          <Cars />
+          <LaneMarkings />
+        </group>
         <Tower />
-        <Trees />
-        <Cars />
-        <LaneMarkings />
-        <Labels />
+        <Basement />
+        {!underground && <Labels />}
       </Suspense>
       <CameraRig />
       <DayCycle />
