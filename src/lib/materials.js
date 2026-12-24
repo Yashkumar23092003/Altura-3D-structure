@@ -4,6 +4,27 @@ import { makeRng, noiseTexture, windowTexture } from './textures.js'
 const make = (opts) =>
   new MeshStandardMaterial({ roughness: 0.85, side: DoubleSide, flatShading: true, envMapIntensity: 0.6, ...opts })
 
+/** 0-1, how brightly the neighbours' windows are lit. Written once per frame by City. */
+export const windowGlow = { value: 0 }
+
+/** Lights a random third of the windows; each repeat of the wall texture is one window. */
+function lightWindows(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uGlow = windowGlow
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uGlow;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `vec2 cell = floor(vMapUv);
+        vec2 at = fract(vMapUv);
+        float pane = step(0.21, at.x) * step(at.x, 0.79) * step(0.29, at.y) * step(at.y, 0.73);
+        float r = fract(sin(dot(cell, vec2(12.99, 78.23))) * 43758.55);
+        totalEmissiveRadiance += vec3(1.0, 0.62, 0.3) * pane * step(0.66, r) * (0.4 + r * 0.6) * uGlow;`,
+      )
+  }
+  return material
+}
+
 let cache
 
 /** All shared materials, created once (browser only because of canvas textures). */
@@ -29,7 +50,7 @@ export function getMaterials() {
 
   const context = {
     buildings: ['#e9dcc0', '#d9b9a4', '#cfcfc8', '#e3c99a', '#c6d0d4', '#efe9dc'].map((color) =>
-      make({ color, map: win }),
+      lightWindows(make({ color, map: win })),
     ),
     roof: make({ color: '#a8a096', map: noiseTexture(rng, '#dddddd', 0.25, 3) }),
     surfaces: {

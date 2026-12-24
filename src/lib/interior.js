@@ -1,166 +1,150 @@
-import { BoxGeometry, BufferAttribute, Color, Euler, IcosahedronGeometry, Matrix4, Quaternion, Vector3 } from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { makeRng } from './textures.js'
+import { IcosahedronGeometry } from 'three'
+import columns from '../data/columns.json'
+import { PLANS, SHEET_OF } from '../data/plans.js'
+import { Builder, buildCore, coreLabels, lift, mapper, straightStair } from './plan.js'
 
 /**
- * Floor levels measured from tower.glb. `y0` is the top of the floor slab and
- * `top` the underside of the slab above. `x`/`z` are the usable bounds inside the glass.
- * The layouts generated from them are ASSUMED (no real plans were used).
+ * Floor levels from section A-A (and matching tower.glb). `y0` is the top of the floor slab and
+ * `top` the underside of the slab above. `x`/`z` are the extents used to frame the camera.
  */
-const TYPICAL = { x: [-18.3, 18.3], z: [-18.3, 18.3] }
+const TYPICAL = { x: [-18.4, 18.9], z: [-18.6, 18.9] }
 export const FLOORS = [
-  { floor: 0, y0: 0.3, top: 4.4, x: [-18.4, 18.4], z: [-28.6, 24.6], kind: 'lobby' },
-  { floor: 1, y0: 4.7, top: 7.5, x: [-18.4, 18.8], z: [-28.8, 18.6], kind: 'office' },
-  { floor: 2, y0: 7.7, top: 12.3, x: [-18.4, 18.9], z: [-18.6, 18.9], kind: 'office' },
-  { floor: 3, y0: 12.5, top: 16.0, ...TYPICAL, kind: 'office' },
-  { floor: 4, y0: 16.3, top: 19.8, ...TYPICAL, kind: 'office' },
-  { floor: 5, y0: 20.0, top: 23.5, ...TYPICAL, kind: 'office' },
-  { floor: 6, y0: 23.8, top: 27.3, ...TYPICAL, kind: 'office' },
-  { floor: 7, y0: 27.5, top: 31.0, ...TYPICAL, kind: 'office' },
-  { floor: 8, y0: 31.3, top: 34.8, ...TYPICAL, kind: 'office' },
-  { floor: 9, y0: 35.0, top: 38.5, ...TYPICAL, kind: 'office' },
-  { floor: 10, y0: 38.8, top: 42.3, ...TYPICAL, kind: 'office' },
-  { floor: 11, y0: 42.5, top: 46.5, ...TYPICAL, kind: 'office' },
+  { floor: 0, y0: 0.3, top: 4.4, x: [-18.9, 18.9], z: [-28.8, 25] },
+  { floor: 1, y0: 4.7, top: 7.5, x: [-18.6, 18.9], z: [-29, 18.9] },
+  { floor: 2, y0: 7.7, top: 12.3, x: [-18.6, 18.9], z: [-32.6, 18.9] },
+  ...[12.5, 16.3, 20.0, 23.8, 27.5, 31.3, 35.0, 38.8, 42.5].map((y0, i) => ({
+    floor: i + 3, y0, top: i === 8 ? 46.5 : y0 + 3.5, ...TYPICAL,
+  })),
+  { floor: 12, y0: 46.7, top: 50.3, ...TYPICAL },
 ]
 
-// every floor gets its own accent colour, so floors are easy to tell apart
-const ACCENTS = ['#e0a458', '#20a4a8', '#ff7a59', '#f5b13d', '#8b6fd0', '#5fb878', '#3f7fd6', '#e9578c', '#a8cf45', '#f08a2c', '#3ec6e0', '#d8504d']
-const FLOOR_FINISH = ['#e8e2d6', '#c9a577', '#8f949c', '#d8cdb8']
-const LEAVES = ['#3f7a3a', '#4f8f45', '#2f6b36']
-
-const unitBox = new BoxGeometry(1, 1, 1).toNonIndexed()
 const unitBlob = new IcosahedronGeometry(1, 0)
-const matrix = new Matrix4()
-const quat = new Quaternion()
 
-/** Collects coloured primitives, then merges them into a single geometry. */
-class Builder {
-  constructor() {
-    this.parts = []
-  }
-  add(src, [x, y, z], [sx, sy, sz], color, rotY = 0) {
-    const g = src.clone()
-    g.applyMatrix4(matrix.compose(new Vector3(x, y, z), quat.setFromEuler(new Euler(0, rotY, 0)), new Vector3(sx, sy, sz)))
-    const c = new Color(color)
-    const rgb = new Float32Array(g.attributes.position.count * 3)
-    for (let i = 0; i < rgb.length; i += 3) c.toArray(rgb, i)
-    g.setAttribute('color', new BufferAttribute(rgb, 3))
-    this.parts.push(g)
-  }
-  box(pos, size, color, rotY) {
-    this.add(unitBox, pos, size, color, rotY)
-  }
-  blob(pos, size, color) {
-    this.add(unitBlob, pos, size, color)
-  }
-  build() {
-    return mergeGeometries(this.parts)
+const TINT = {
+  office: '#e9dfc9', shop: '#e8cfa6', lobby: '#d9d6e8', wet: '#8fc4d8', service: '#a9adb4', kitchen: '#f0b9a0',
+  terrace: '#a9c48a', refuge: '#f2d27a', banquet: '#d7b6d9', restaurant: '#e7b98c', auditorium: '#8c86a8',
+}
+const WOOD = '#a9794b'
+const CHAIR = '#3f5f8a'
+const WALL_H = 1.35 // partitions are cut low so rooms can be read from above
+
+function desk(b, x, y, z) {
+  b.box([x, y + 0.74, z], [1.3, 0.06, 0.65], WOOD)
+  b.box([x, y + 0.37, z], [1.2, 0.72, 0.06], '#b9bcc2')
+  b.box([x, y + 0.98, z - 0.18], [0.45, 0.3, 0.04], '#1b1d22')
+  b.box([x, y + 0.45, z + 0.62], [0.45, 0.08, 0.45], CHAIR)
+  b.box([x, y + 0.75, z + 0.84], [0.45, 0.5, 0.07], CHAIR)
+}
+
+function table(b, x, y, z) {
+  b.box([x, y + 0.72, z], [1, 0.06, 1], '#f1ede4')
+  b.box([x, y + 0.36, z], [0.12, 0.72, 0.12], '#3a3d42')
+  for (const [dx, dz] of [[-0.75, 0], [0.75, 0], [0, -0.75], [0, 0.75]]) b.box([x + dx, y + 0.45, z + dz], [0.4, 0.08, 0.4], '#8a3f3f')
+}
+
+/** Positions spaced about `step` apart, centred within [a, b]. */
+function spread(a, b, step, margin) {
+  const n = Math.max(0, Math.floor((b - a - 2 * margin) / step) + 1)
+  const start = (a + b) / 2 - ((n - 1) * step) / 2
+  return Array.from({ length: n }, (_, i) => start + i * step)
+}
+
+function furnish(b, type, x0, z0, x1, z1, y) {
+  const cx = (x0 + x1) / 2
+  if (type === 'office') {
+    for (const x of spread(x0, x1, 1.7, 0.9)) for (const z of spread(z0, z1, 2.1, 1.1)) desk(b, x, y, z)
+  } else if (type === 'shop') {
+    // display shelving in rows
+    for (const x of spread(x0, x1, 1.9, 0.8)) b.block(x - 0.25, z0 + 0.8, x + 0.25, z1 - 0.8, y, 1.0, '#b08b62')
+  } else if (type === 'banquet' || type === 'restaurant') {
+    for (const x of spread(x0, x1, 2.4, 1.1)) for (const z of spread(z0, z1, 2.4, 1.1)) table(b, x, y, z)
+  } else if (type === 'auditorium') {
+    const stage = x0 + 3
+    b.block(x0 + 0.4, z0 + 0.6, stage, z1 - 0.6, y, 0.5, WOOD)
+    for (let x = stage + 2.4; x < x1 - 0.6; x += 1.1) {
+      for (let z = z0 + 0.8; z < z1 - 0.6; z += 0.65) {
+        if (Math.abs(z - (z0 + z1) / 2) < 0.7) continue // aisle
+        b.block(x - 0.22, z - 0.26, x + 0.22, z + 0.26, y + 0.2, 0.25, '#a2343c')
+        b.block(x + 0.18, z - 0.26, x + 0.3, z + 0.26, y + 0.2, 0.75, '#a2343c')
+      }
+    }
+  } else if (type === 'kitchen') {
+    b.block(x0, z0, x1, z0 + 0.6, y, 0.9, '#c4c9cf')
+    b.block(x0, z0, x0 + 0.6, z1, y, 0.9, '#c4c9cf')
+  } else if (type === 'wet') {
+    b.block(cx - 0.25, z0 + 0.15, cx + 0.25, z0 + 0.75, y, 0.45, '#ffffff')
   }
 }
 
-function desk(b, x, y0, z, face, accent) {
-  b.box([x, y0 + 0.75, z], [1.7, 0.06, 0.85], '#eceae4')
-  b.box([x - 0.8, y0 + 0.37, z], [0.05, 0.74, 0.8], '#b9bcc2')
-  b.box([x + 0.8, y0 + 0.37, z], [0.05, 0.74, 0.8], '#b9bcc2')
-  b.box([x, y0 + 1.03, z - face * 0.2], [0.55, 0.34, 0.04], '#1b1d22') // monitor
-  b.box([x, y0 + 0.45, z + face * 0.85], [0.5, 0.08, 0.5], accent) // chair seat
-  b.box([x, y0 + 0.8, z + face * 1.08], [0.5, 0.55, 0.07], accent) // chair back
-}
-
-function meetingRoom(b, cornerX, cornerZ, inX, inZ, y0, accent, wood) {
-  // room spans 7.5 m from the corner; walls on its two inner sides, with a door gap
-  const S = 7.5
-  const wallH = 2.8
-  const wx = cornerX + inX * S // x of the wall that runs along z
-  const wz = cornerZ + inZ * S
-  const mx = cornerX + inX * S * 0.5
-  const mz = cornerZ + inZ * S * 0.5
-  b.box([wx, y0 + wallH / 2, cornerZ + inZ * (S * 0.5 - 1.1)], [0.14, wallH, S - 2.2], accent)
-  b.box([mx - inX * 1.1, y0 + wallH / 2, wz], [S - 2.2, wallH, 0.14], accent)
-  b.box([mx, y0 + 0.02, mz], [5, 0.03, 3.4], '#4a4f57') // rug
-  b.box([mx, y0 + 0.74, mz], [3, 0.07, 1.3], wood) // table
-  b.box([mx, y0 + 0.37, mz], [0.2, 0.74, 0.2], '#3a3d42')
-  for (const dx of [-1, 0, 1]) {
-    for (const dz of [-1, 1]) b.box([mx + dx * 0.95, y0 + 0.45, mz + dz * 1.05], [0.5, 0.08, 0.5], accent)
-  }
-}
-
-function plant(b, x, y0, z, rng, scale = 1) {
-  b.box([x, y0 + 0.25 * scale, z], [0.5 * scale, 0.5 * scale, 0.5 * scale], '#7a5a40')
-  const leaf = LEAVES[Math.floor(rng() * LEAVES.length)]
-  b.blob([x, y0 + 0.95 * scale, z], [0.5 * scale, 0.55 * scale, 0.5 * scale], leaf)
-}
-
-/** Furniture geometry (vertex coloured) and ceiling light panels for one floor. */
-export function buildFloorInterior(def) {
-  const { floor, y0, top, x, z, kind } = def
-  const h = top - y0
-  const rng = makeRng(100 + floor)
-  const accent = ACCENTS[floor % ACCENTS.length]
-  const wood = '#a9794b'
+function buildFloor(def) {
+  const { floor, y0, top } = def
+  const plan = PLANS[floor]
+  const rise = top - y0
+  const { X, Z } = mapper(plan.anchor)
   const b = new Builder()
   const lights = new Builder()
+  const labels = coreLabels(y0)
 
-  const cx = (x[0] + x[1]) / 2
-  const cz = (z[0] + z[1]) / 2
-  const w = x[1] - x[0]
-  const d = z[1] - z[0]
+  for (const points of plan.tints ?? []) b.flat(points.map(([x, y]) => [X(x), Z(y)]), y0 + 0.03, TINT.terrace)
 
-  // floor finish + central core (lifts/stairs) with an accent band and lift doors
-  b.box([cx, y0 + 0.03, cz], [w, 0.06, d], FLOOR_FINISH[kind === 'lobby' ? 0 : 1 + (floor % 3)])
-  b.box([cx, y0 + h / 2, cz], [9, h, 9], '#9a9ea3')
-  b.box([cx, y0 + 2.9, cz], [9.04, 0.35, 9.04], accent)
-  for (const dx of [-1.6, 1.6]) b.box([cx + dx, y0 + 1.15, cz + 4.53], [1.4, 2.3, 0.06], '#c3c8ce')
-
-  // structural columns
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box([cx + sx * 12.5, y0 + h / 2, cz + sz * 12.5], [0.7, h, 0.7], '#d4d2cc')
-
-  // ceiling light panels on a grid, skipping the core
-  for (let px = x[0] + 2.4; px < x[1] - 1; px += 4.2) {
-    for (let pz = z[0] + 2.4; pz < z[1] - 1; pz += 4.2) {
-      if (Math.abs(px - cx) < 5 && Math.abs(pz - cz) < 5) continue
-      lights.box([px, top - 0.06, pz], [1.3, 0.04, 0.6], '#ffffff')
+  for (const [name, type, px0, py0, px1, py1] of plan.rooms) {
+    const [x0, z0, x1, z1] = [X(px0), Z(py0), X(px1), Z(py1)]
+    // the restaurant and banquet slab sits 0.6 m above the auditorium
+    const y = floor === 2 && type !== 'auditorium' && type !== 'terrace' ? y0 + 0.3 : y0
+    b.block(x0, z0, x1, z1, y0, y - y0 + 0.05, TINT[type])
+    furnish(b, type, x0, z0, x1, z1, y + 0.05)
+    if (name) labels.push([name, [(x0 + x1) / 2, y + 1.4, (z0 + z1) / 2]])
+    if (type !== 'terrace') {
+      for (const x of spread(x0, x1, 4, 0.6)) for (const z of spread(z0, z1, 4, 0.6)) {
+        lights.box([x, top - 0.06, z], [1.1, 0.04, 0.5], '#ffffff')
+      }
     }
   }
 
-  if (kind === 'lobby') {
-    // reception desk with an accent feature wall behind it
-    b.box([cx, y0 + 0.55, cz + 8], [6, 1.1, 1.2], wood)
-    b.box([cx, y0 + 1.12, cz + 8], [6.1, 0.06, 1.3], accent)
-    b.box([cx, y0 + 1.6, cz + 10.4], [9, 3.2, 0.2], accent)
-    // lounge seating either side of the entrance
-    for (const sx of [-1, 1]) {
-      for (const k of [0, 1]) {
-        const sx0 = cx + sx * 11
-        const sz0 = cz - 9 - k * 5
-        b.box([sx0, y0 + 0.28, sz0], [2.4, 0.45, 0.95], accent)
-        b.box([sx0, y0 + 0.65, sz0 - 0.4], [2.4, 0.5, 0.2], accent)
-        b.box([sx0, y0 + 0.2, sz0 + 1.6], [1.1, 0.4, 0.7], wood)
-      }
-    }
-    for (let i = 0; i < 8; i++) plant(b, x[0] + 1.6 + (i % 4) * ((w - 3.2) / 3), y0, i < 4 ? z[0] + 1.6 : z[1] - 1.6, rng, 1.5)
-  } else {
-    // meeting rooms in the four corners, open-plan desks everywhere else
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        meetingRoom(b, sx < 0 ? x[0] + 0.3 : x[1] - 0.3, sz < 0 ? z[0] + 0.3 : z[1] - 0.3, -sx, -sz, y0, accent, wood)
-      }
-    }
-    let row = 0
-    for (let pz = z[0] + 2.4; pz < z[1] - 1.5; pz += 3.4, row++) {
-      for (let px = x[0] + 2.4; px < x[1] - 1.5; px += 3.8) {
-        if (Math.abs(px - cx) < 7.6 && Math.abs(pz - cz) < 7.6) continue // core + circulation
-        const nearX = Math.min(px - x[0], x[1] - px) < 9.4
-        const nearZ = Math.min(pz - z[0], z[1] - pz) < 9.4
-        if (nearX && nearZ) continue // meeting-room corners
-        desk(b, px, y0, pz, row % 2 ? 1 : -1, accent)
-      }
-    }
-    for (let i = 0; i < 6; i++) {
-      const t = (i + 0.5) / 6
-      plant(b, x[0] + 1.1 + t * (w - 2.2), y0, i % 2 ? z[0] + 1 : z[1] - 1, rng)
+  for (const [x0, y, x1, y1] of plan.voids ?? []) {
+    b.block(X(x0), Z(y), X(x1), Z(y1), y0, 0.04, '#2b2f36')
+  }
+
+  for (const [x0, y, x1, y1] of plan.walls) b.wall(X(x0), Z(y), X(x1), Z(y1), y0, WALL_H, 0.18, '#6f6a63')
+
+  // columns and shear walls, as solid on the drawing: dark with a yellow cap
+  const height = Math.min(rise, 2.4)
+  for (const [px0, py0, px1, py1] of columns[SHEET_OF[floor]]) {
+    const [x0, z0, x1, z1] = [X(px0), Z(py0), X(px1), Z(py1)]
+    if (x0 < -19.5) continue // ramp structure outside the facade
+    b.block(x0, z0, x1, z1, y0, height, '#3a3d44')
+    b.block(x0 - 0.04, z0 - 0.04, x1 + 0.04, z1 + 0.04, y0 + height, 0.06, '#f2c230')
+  }
+
+  buildCore(b, y0, rise)
+  for (const [name, px0, py0, px1, py1] of plan.lifts ?? []) {
+    lift(b, X(px0), Z(py0), X(px1), Z(py1), y0, height)
+    labels.push([name, [X((px0 + px1) / 2), y0 + 2.6, Z((py0 + py1) / 2)]])
+  }
+  for (const [px0, py0, px1, py1] of plan.stairs ?? []) straightStair(b, X(px0), Z(py0), X(px1), Z(py1), y0, rise)
+
+  if (plan.reception) {
+    const [px0, py0, px1, py1] = plan.reception
+    b.block(X(px0), Z(py0), X(px1), Z(py1), y0, 1.1, WOOD)
+    labels.push(['Reception', [X(px0), y0 + 2, Z((py0 + py1) / 2)]])
+  }
+
+  // a few planters on the open terraces
+  for (const [, type, px0, py0, px1, py1] of plan.rooms) {
+    if (type !== 'terrace') continue
+    for (const x of spread(X(px0), X(px1), 3.5, 0.5)) {
+      const z = Z(py0) + 0.5
+      b.box([x, y0 + 0.25, z], [0.5, 0.5, 0.5], '#7a5a40')
+      b.add(unitBlob, [x, y0 + 0.85, z], [0.42, 0.45, 0.42], '#4f8f45')
     }
   }
 
-  return { furniture: b.build(), lights: lights.build() }
+  return { floor, furniture: b.build(), lights: lights.build(), labels }
+}
+
+/** Geometry (vertex coloured), ceiling light panels and room tags for one floor. */
+const cache = new Map()
+export function buildFloorInterior(def) {
+  if (!cache.has(def.floor)) cache.set(def.floor, buildFloor(def))
+  return cache.get(def.floor)
 }

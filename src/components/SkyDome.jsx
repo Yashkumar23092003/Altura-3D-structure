@@ -10,18 +10,30 @@ function makeSky() {
   const sky = new Sky()
   sky.scale.setScalar(450000)
   // the stock sky shader is very bright; halve it so it matches the lit scene
+  sky.material.uniforms.uEvening = { value: 0 }
   sky.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      'gl_FragColor = vec4( texColor, 1.0 );',
-      'gl_FragColor = vec4( texColor * 0.4, 1.0 );',
-    )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform float uEvening;\nvoid main() {')
+      .replace(
+        'gl_FragColor = vec4( texColor, 1.0 );',
+        `// showcase evening: peach horizon, warmer towards the sun, clear blue overhead
+        float up = max( direction.y, 0.0 );
+        float sunward = pow( 0.5 + 0.5 * dot( normalize( direction.xz ), normalize( vSunDirection.xz ) ), 2.0 );
+        vec3 low = mix( vec3( 0.80, 0.44, 0.33 ), vec3( 1.5, 0.76, 0.30 ), sunward );
+        vec3 mid = mix( vec3( 0.36, 0.33, 0.46 ), vec3( 0.78, 0.55, 0.42 ), sunward );
+        vec3 evening = mix( low, mid, smoothstep( 0.0, 0.16, up ) );
+        evening = mix( evening, vec3( 0.045, 0.12, 0.30 ), smoothstep( 0.06, 0.5, up ) );
+        evening += texColor * 0.12;
+        gl_FragColor = vec4( mix( texColor * 0.4, evening, uEvening ), 1.0 );`,
+      )
   }
   return sky
 }
 
-function setSky(sky, t) {
+function setSky(sky, t, evening) {
   const u = sky.material.uniforms
   u.sunPosition.value.copy(t.sunDir)
+  u.uEvening.value = evening
   u.turbidity.value = MathUtils.lerp(4, 10, t.golden)
   u.rayleigh.value = MathUtils.lerp(1.2, 2.6, t.golden)
   u.mieCoefficient.value = MathUtils.lerp(0.004, 0.012, t.golden)
@@ -61,6 +73,7 @@ export default function SkyDome() {
   const pmrem = useMemo(() => new PMREMGenerator(gl), [gl])
   const envTarget = useRef(null)
   const lastHour = useRef(NaN)
+  const lastMode = useRef('')
 
   useEffect(
     () => () => {
@@ -72,14 +85,16 @@ export default function SkyDome() {
   )
 
   useFrame(() => {
-    const { hour } = useStore.getState()
+    const { hour, mode } = useStore.getState()
     stars.material.opacity = Math.min(1, skyState.night * 1.1)
-    if (Math.abs(hour - lastHour.current) < 0.25) return // the reflection bake is costly
+    if (mode === lastMode.current && Math.abs(hour - lastHour.current) < 0.25) return // the reflection bake is costly
     lastHour.current = hour
+    lastMode.current = mode
 
     const t = sampleTime(hour)
-    setSky(sky, t)
-    setSky(envSky, t)
+    const evening = mode === 'showcase' ? 1 : 0
+    setSky(sky, t, evening)
+    setSky(envSky, t, evening)
     const next = pmrem.fromScene(envScene, 0, 0.1, 1000)
     envTarget.current?.dispose()
     envTarget.current = next

@@ -1,6 +1,8 @@
 import { useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { getMaterials } from '../lib/materials.js'
+import { skyState } from '../store.js'
+import { getMaterials, windowGlow } from '../lib/materials.js'
 import { boxProjectUV } from '../lib/boxUV.js'
 import area from '../data/area.json'
 
@@ -36,6 +38,8 @@ export default function City() {
     })
     return clone
   }, [gltf])
+
+  useFrame(() => { windowGlow.value = skyState.lamps * 0.9 })
 
   const [cx, cz] = area.centre
   return (

@@ -16,7 +16,7 @@ const VIEWS = {
 function floorView(index) {
   if (index < 0) {
     const { y } = BASEMENTS[-index - 1]
-    return { pos: [28, y + 72, 58], target: [-1, y, 2] }
+    return { pos: [24, y + 72, 58], target: [-5, y, 2] }
   }
   const f = FLOORS[index]
   const cx = (f.x[0] + f.x[1]) / 2
@@ -24,7 +24,12 @@ function floorView(index) {
   const y = f.y0 + 1
   return { pos: [cx + 45, y + 48, cz + 62], target: [cx, y, cz] }
 }
-const INTRO_START = [330, 190, 520]
+/** Straight down, with the top of the sheet at the top of the screen. */
+function planView(index) {
+  const { target } = floorView(index)
+  const [x, y, z] = target
+  return { pos: [x, y + 105, z + 0.5], target }
+}
 const easeInOut = (t) => t * t * (3 - 2 * t)
 
 /** Orbit controls plus smooth fly-to animations between named viewpoints. */
@@ -37,16 +42,15 @@ export default function CameraRig() {
 
   useEffect(() => {
     const { name, floor } = useStore.getState().viewRequest
-    const view = name === 'floor' ? floorView(floor) : VIEWS[name]
+    const view = name === 'floor' ? floorView(floor) : name === 'plan' ? planView(floor) : VIEWS[name]
     // zoom out on narrow screens so the whole view still fits
     const k = Math.max(1, 1.2 / (size.width / size.height))
     const target = new Vector3(...view.target)
     const pos = new Vector3(...view.pos).sub(target).multiplyScalar(k).add(target)
 
-    if (viewId === 0) camera.position.set(...INTRO_START) // first load: fly in
     tween.current = {
       t: 0,
-      duration: viewId === 0 ? 4 : 2.2,
+      duration: 2.2,
       fromPos: camera.position.clone(),
       fromTarget: controls.current.target.clone(),
       toPos: pos,

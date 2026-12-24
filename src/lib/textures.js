@@ -6,7 +6,7 @@ export function makeRng(seed = 11) {
   return () => (h = (h * 16807) % 2147483647) / 2147483647
 }
 
-function canvasTexture(w, h, draw) {
+export function canvasTexture(w, h, draw) {
   const canvas = document.createElement('canvas')
   canvas.width = w
   canvas.height = h
@@ -49,4 +49,29 @@ export function windowTexture() {
     ctx.fillStyle = 'rgba(0,0,0,.25)'
     ctx.fillRect(20, 98, 88, 6)
   })
+}
+
+let leaves
+/** A sprig of leaves on a transparent background, shared by trees and indoor plants. */
+export function leafTexture() {
+  if (leaves) return leaves
+  const rng = makeRng(91)
+  leaves = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = 'rgba(150,160,140,0)'
+    ctx.clearRect(0, 0, w, h)
+    for (let i = 0; i < 120; i++) {
+      const a = rng() * 6.283
+      const r = Math.sqrt(rng()) * w * 0.38
+      const l = 150 + rng() * 105
+      ctx.save()
+      ctx.translate(w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r)
+      ctx.rotate(a + (rng() - 0.5) * 1.6)
+      ctx.fillStyle = `rgb(${l * 0.96},${l},${l * 0.86})`
+      ctx.beginPath()
+      ctx.ellipse(0, 0, 9 + rng() * 9, 4 + rng() * 4, 0, 0, 6.283)
+      ctx.fill()
+      ctx.restore()
+    }
+  })
+  return leaves
 }

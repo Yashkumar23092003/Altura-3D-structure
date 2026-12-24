@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Color, IcosahedronGeometry, MeshStandardMaterial, Object3D } from 'three'
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { Color, DoubleSide, MeshStandardMaterial, Object3D, PlaneGeometry, Vector3 } from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import deco from '../data/deco.json'
 import { useStore } from '../store.js'
 import { SEASONS } from '../lib/themes.js'
+import { leafTexture, makeRng } from '../lib/textures.js'
 
 // Each tree is one trunk plus three leaf blobs: [offsetX, offsetY, offsetZ, size]
 const PUFFS = [
@@ -14,29 +15,38 @@ const PUFFS = [
 ]
 const TREES = deco.trees // [x, z, scale]
 const FADE_SECONDS = 1.2
+const CARDS = 26 // leaf cards per blob
 
-/** A lumpy, smooth-shaded leaf blob. */
+/** One leaf blob: a shell of small leaf cards whose normals point outwards, so it shades softly. */
 function makeCanopyGeometry() {
-  const geo = new IcosahedronGeometry(1, 0)
-  geo.deleteAttribute('normal')
-  geo.deleteAttribute('uv')
-  const pos = geo.attributes.position
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i)
-    const k = 1 + 0.22 * Math.sin(x * 7.1 + y * 3.3 + z * 5.7)
-    pos.setXYZ(i, x * k, y * k, z * k)
+  const rng = makeRng(37)
+  const cards = []
+  for (let i = 0; i < CARDS; i++) {
+    const y = 1 - (2 * (i + 0.5)) / CARDS
+    const a = i * 2.39996
+    const ring = Math.sqrt(1 - y * y)
+    const out = new Vector3(Math.cos(a) * ring, y, Math.sin(a) * ring)
+    const size = 0.75 + rng() * 0.4
+    const g = new PlaneGeometry(size, size)
+    g.rotateX((rng() - 0.5) * 2.4).rotateY(rng() * Math.PI * 2)
+    g.translate(out.x * 0.74, out.y * 0.74, out.z * 0.74)
+    for (let v = 0; v < 4; v++) g.attributes.normal.setXYZ(v, out.x, out.y * 0.8 + 0.2, out.z)
+    cards.push(g)
   }
-  const merged = mergeVertices(geo)
-  merged.computeVertexNormals()
-  return merged
+  return mergeGeometries(cards)
 }
 
 /** Leaf material with a gentle wind sway done on the GPU. */
 function makeLeafMaterial() {
   const uniforms = { uTime: { value: 0 } }
-  const material = new MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: false })
+  const material = new MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.4, side: DoubleSide, roughness: 1 })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime
+    // both faces of a card share the blob's outward normal, otherwise half of them go black
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      '#include <normal_fragment_maps>\nnormal = normalize(vNormal);',
+    )
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace(

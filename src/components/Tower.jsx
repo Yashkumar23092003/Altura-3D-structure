@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { Box3, Color, Mesh, MathUtils, MeshBasicMaterial, MeshStandardMaterial, Vector3 } from 'three'
-import { shadowBus, skyState, useStore } from '../store.js'
+import { CLEAN, shadowBus, skyState, useStore } from '../store.js'
 import { getMaterials } from '../lib/materials.js'
 import { THEMES } from '../lib/themes.js'
 import { makeRng } from '../lib/textures.js'
@@ -26,8 +26,34 @@ const colors = new Map()
 const colorOf = (hex) => colors.get(hex) ?? colors.set(hex, new Color(hex)).get(hex)
 
 const lightWarm = new Color("#ffe2b0")
+const glassDay = new Color('#ffcf8a')
+const glassEvening = new Color('#ff9f45')
 
 const easeOutBack = (t) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2)
+
+const bays = { value: 0 } // 1 = light the glass bay by bay (showcase), 0 = whole floor evenly
+
+/** Gives each window bay its own brightness, so lit floors look lived in from outside. */
+function lightBays(material, floor) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uBays = bays
+    shader.uniforms.uFloor = { value: floor }
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvWorld = (modelMatrix * vec4(position, 1.0)).xyz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nuniform float uBays;\nuniform float uFloor;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `vec2 bay = floor(vWorld.xz / 2.13 + 0.01);
+        float r = fract(sin(dot(vec3(bay, uFloor), vec3(12.99, 78.23, 37.72))) * 43758.55);
+        float shop = step(uFloor, 2.5); // the podium keeps its lights on
+        float room = fract(sin(dot(vec3(floor(bay / 3.0), uFloor), vec3(41.3, 17.9, 93.1))) * 24634.63);
+        totalEmissiveRadiance *= mix(1.0, (0.25 + 0.75 * r) * max(shop, smoothstep(0.12, 0.6, room)) * 1.5, uBays);`,
+      )
+  }
+  return material
+}
 
 /** Swaps Meshy's materials for our own and collects what we animate. */
 function prepare(root) {
@@ -45,7 +71,7 @@ function prepare(root) {
 
     let material = mats[kind]
     if (kind === 'glass') {
-      material = mats.glass.clone()
+      material = lightBays(mats.glass.clone(), floorIndex(prefix))
       // some floors are "occupied" and light up at night
       glass.push({ floor: floorIndex(prefix), material, lit: rng() < 0.2 ? 0 : 0.45 + rng() * 0.55, phase: rng() * 6.28 })
     }
@@ -56,7 +82,7 @@ function prepare(root) {
     parts.push({ mesh, floor: floorIndex(prefix), baseY: mesh.position.y, lift: 0, kind, material })
   })
 
-  // furnished interior, one pair of meshes per floor (assumed layout, see lib/interior.js)
+  // furnished interior, one pair of meshes per floor (layouts from the drawings, see data/plans.js)
   const litByFloor = Object.fromEntries(glass.map((g) => [g.floor, g.lit]))
   const interiors = FLOORS.map((def) => {
     const { furniture, lights } = buildFloorInterior(def)
@@ -66,7 +92,7 @@ function prepare(root) {
       const mesh = new Mesh(geo, material)
       mesh.visible = false // revealed with its floor by the build animation
       root.add(mesh)
-      parts.push({ mesh, floor: def.floor, baseY: 0, lift: 0, kind: 'interior', material })
+      parts.push({ mesh, floor: def.floor, baseY: 0, lift: 0, kind: 'interior', material, ceiling: material === lightMat })
     }
     return { furnMat, lightMat, lit: litByFloor[def.floor] ?? 0.8 }
   })
@@ -75,12 +101,17 @@ function prepare(root) {
   return { parts, glass, interiors, top: box.getCenter(new Vector3()).setY(box.max.y) }
 }
 
+/** The walk-in rooms replace the cut-down plan model; the lift housing would sit in the terraces. */
+const hiddenIndoors = (p, inside) =>
+  inside !== null && ((p.kind === 'interior' && p.floor === inside) || (inside === 12 && p.floor > 13))
+
 export default function Tower() {
   const gltf = useGLTF(URL)
   const root = useMemo(() => gltf.scene.clone(true), [gltf])
   const { parts, glass, interiors, top } = useMemo(() => prepare(root), [root])
   const beacon = useRef()
   const mast = useRef()
+  const wasInside = useRef(null)
   const build = useRef({ start: null, done: false })
   const buildKey = useStore((s) => s.buildKey)
 
@@ -94,12 +125,17 @@ export default function Tower() {
     const b = build.current
 
     // --- floor-by-floor build-up, plus floor selection (cutaway / single floor) ---
-    const { floor: selected, floorMode } = useStore.getState()
+    const { floor: chosen, floorMode, mode, stage, pick } = useStore.getState()
+    const showcase = mode === 'showcase'
+    const inside = showcase && stage === 'inside' ? pick : null
+    const selected = showcase ? null : chosen
+    bays.value = showcase ? 1 : 0
     b.start ??= now + 0.4
     let moving = !b.done
     let allBuilt = true
     for (const p of parts) {
-      const t = (now - b.start - p.floor * FLOOR_DELAY) / FLOOR_TIME
+      // nobody should walk into a floor that is still falling into place
+      const t = CLEAN || (showcase && stage !== 'hero') ? 1 : (now - b.start - p.floor * FLOOR_DELAY) / FLOOR_TIME
       const built = t > 0
       if (t < 1) allBuilt = false
 
@@ -113,10 +149,17 @@ export default function Tower() {
       } else p.lift = liftTarget
 
       const drop = built ? (1 - easeOutBack(Math.min(t, 1))) * DROP_HEIGHT : 0
-      p.mesh.visible = built && p.lift < HIDE_HEIGHT * 0.97
+      // ceiling panels would cover the plan of the floor being looked at
+      p.mesh.visible = built && p.lift < HIDE_HEIGHT * 0.97 && !(p.ceiling && p.floor === selected) && !hiddenIndoors(p, inside)
       p.mesh.position.y = p.baseY + drop + p.lift
     }
     if (allBuilt) b.done = true
+    if (inside !== wasInside.current) {
+      // let the sun in through the glass of the floor being visited
+      wasInside.current = inside
+      for (const p of parts) if (p.kind === 'glass') p.mesh.castShadow = p.floor !== inside
+      moving = true
+    }
     if (moving) shadowBus.dirty = true
 
     // --- smooth colour theme + night-time window glow ---
@@ -125,18 +168,24 @@ export default function Tower() {
     for (const p of parts) if (theme[p.kind]) p.material.color.lerp(colorOf(theme[p.kind]), ease)
     for (const f of interiors) {
       // lit floors glow warmly at night; panels are pale by day
-      f.furnMat.emissiveIntensity = skyState.night * f.lit * 0.25
-      const k = 0.3 + skyState.night * (f.lit * 3.5 - 0.3)
+      f.furnMat.emissiveIntensity = skyState.lamps * f.lit * 0.25
+      const k = 0.3 + skyState.lamps * (f.lit * 3.5 - 0.3)
       f.lightMat.color.copy(lightWarm).multiplyScalar(k)
     }
+    const { fins } = getMaterials().tower
+    fins.emissive.copy(glassEvening) // uplighters behind the crown
+    fins.emissiveIntensity = showcase ? skyState.lamps * 0.16 : 0
     for (const g of glass) {
+      g.material.emissive.copy(showcase ? glassEvening : glassDay)
       const flicker = 0.88 + 0.12 * Math.sin(now * 0.7 + g.phase)
-      g.material.emissiveIntensity = skyState.night * g.lit * flicker * 1.6
+      g.material.emissiveIntensity = g.floor === inside ? 0 : skyState.lamps * (showcase && g.floor < 3 ? 0.95 : g.lit) * flicker * (showcase ? 1.9 : 1.6)
+      g.material.roughness = g.floor === inside ? 0.75 : 0.08 // no lamp glare on the panes from indoors
+      g.material.opacity = g.floor === inside ? 0.1 : showcase ? 0.55 : 0.38
     }
 
     // --- aviation beacon on the roof ---
     if (beacon.current) {
-      beacon.current.visible = mast.current.visible = b.done && selected === null
+      beacon.current.visible = mast.current.visible = b.done && selected === null && inside === null
       const pulse = 0.5 + 0.5 * Math.sin(now * 2.4)
       beacon.current.material.color.setRGB(1.5 + pulse * 3, 0.1, 0.1)
       beacon.current.scale.setScalar(MathUtils.lerp(0.7, 1.15, pulse))

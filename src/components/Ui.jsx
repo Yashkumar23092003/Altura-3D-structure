@@ -1,5 +1,6 @@
 import { useProgress } from '@react-three/drei'
 import { useStore } from '../store.js'
+import ShowcaseUi from './ShowcaseUi.jsx'
 import { SEASONS, THEMES } from '../lib/themes.js'
 import { FLOORS } from '../lib/interior.js'
 import { BASEMENTS } from '../lib/basement.js'
@@ -48,6 +49,7 @@ function FloorPicker() {
   const floorMode = useStore((s) => s.floorMode)
   const selectFloor = useStore((s) => s.selectFloor)
   const set = useStore((s) => s.set)
+  const planView = useStore((s) => s.planView)
   const label = (i) => (i === 0 ? 'G' : i)
   const title = floor === null ? 'All floors' : floor < 0 ? `Basement ${-floor}` : floor === 0 ? 'Ground floor' : `Floor ${floor}`
 
@@ -69,20 +71,36 @@ function FloorPicker() {
         <button className={floorMode === 'cut' ? 'on' : ''} onClick={() => set({ floorMode: 'cut' })} title="Hide floors above">Cut</button>
         <button className={floorMode === 'only' ? 'on' : ''} onClick={() => set({ floorMode: 'only' })} title="Show only this floor">Only</button>
       </div>
+      {floor !== null && (
+        <button className="fl plan" onClick={planView} title="Look straight down, like the drawing">Plan</button>
+      )}
     </aside>
   )
 }
 
 export default function Ui() {
-  const s = useStore()
+  const showcase = useStore((s) => s.mode === 'showcase')
   return (
     <>
       <Loader />
+      {showcase ? <ShowcaseUi /> : <ExploreUi />}
+    </>
+  )
+}
+
+/** The plan viewer: every floor, theme and time-of-day control. */
+function ExploreUi() {
+  const s = useStore()
+  return (
+    <>
       <FloorPicker />
       <aside className="panel">
         <h1>Altura, Chembur <span>3D massing</span></h1>
 
         <section>
+          <div className="row back">
+            <button onClick={() => s.setMode('showcase')}>← Back to the showcase</button>
+          </div>
           <div className="row">
             <button onClick={() => s.flyTo('tower')}>Tower</button>
             <button onClick={() => s.flyTo('area')}>Area</button>
@@ -110,6 +128,7 @@ export default function Ui() {
 
         <section className="toggles">
           <Toggle label="Traffic" value={s.traffic} onChange={(traffic) => s.set({ traffic })} />
+          <Toggle label="Room names" value={s.roomNames} onChange={(roomNames) => s.set({ roomNames })} />
           <Toggle label="Place names" value={s.labels} onChange={(labels) => s.set({ labels })} />
           <Toggle label="Slow orbit" value={s.autoRotate} onChange={(autoRotate) => s.set({ autoRotate })} />
           <Toggle label="Cinematic effects" value={s.effects} onChange={(effects) => s.set({ effects })} />
@@ -119,7 +138,7 @@ export default function Ui() {
       </aside>
 
       <footer className="note">
-        Illustrative only, not the approved design. Facade, heights, interiors, trees and vehicles are assumed; basement parking is simplified from drawings. Map data ©{' '}
+        Illustrative only, not the approved design. Room layouts, lifts, stairs and parking are traced from the architect's drawings; facade, furniture, neighbour heights, trees and vehicles are assumed. Map data ©{' '}
         <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).
       </footer>
     </>

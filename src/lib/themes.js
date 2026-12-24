@@ -1,5 +1,6 @@
 /** Facade colour themes. Each colour is lerped smoothly when the theme changes. */
 export const THEMES = {
+  bronze: { label: 'Bronze',     swatch: '#a8673a', wall: '#e9ddcc', band: '#b98d5f', frame: '#57412f', fins: '#a8845c', glass: '#6f7f8c' },
   sand:   { label: 'Sand',       swatch: '#e3c99a', wall: '#efebe3', band: '#f4f2ec', frame: '#3b3f45', fins: '#8c6a45', glass: '#5f87a6' },
   slate:  { label: 'Slate',      swatch: '#4a5a6b', wall: '#c9d1d8', band: '#e4e8ec', frame: '#1f262d', fins: '#3d4f63', glass: '#4a7a9c' },
   terra:  { label: 'Terracotta', swatch: '#c9684a', wall: '#e8c4b0', band: '#f3e0d3', frame: '#4a2f26', fins: '#b5502f', glass: '#6a8fa0' },

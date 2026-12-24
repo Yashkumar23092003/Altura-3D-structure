@@ -21,8 +21,8 @@ const MOON_DIR = new Vector3(-0.4, 0.8, 0.3).normalize()
  * Pure function: call it every frame, it only allocates the returned object.
  */
 export function sampleTime(hour) {
-  const a = ((hour - 6) / 12) * Math.PI // sunrise 06:00, sunset 18:00
-  const sunDir = new Vector3(-Math.cos(a), Math.sin(a), 0.45).normalize()
+  const a = ((hour - 6) / 12) * Math.PI // sunrise 06:00 in the east (+x), sunset 18:00 in the west
+  const sunDir = new Vector3(Math.cos(a), Math.sin(a), 0.45).normalize()
   const elev = sunDir.y // -1..1 (negative = below horizon)
 
   const day = smoothstep(elev, -0.05, 0.14) // 0 night -> 1 day
