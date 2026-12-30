@@ -98,6 +98,7 @@ export function getWalkMaterials() {
     leather: std({ color: '#4a2c1c', roughness: 0.5 }),
     carpet: std({ map: weave('#b89f82', 0.7), roughness: 1 }),
     bronze: std({ color: '#b5783f', metalness: 0.9, roughness: 0.28, envMapIntensity: 0.9 }),
+    steel: std({ color: '#c3c8ce', metalness: 0.85, roughness: 0.32, envMapIntensity: 1.1 }),
     dark: std({ color: '#1b1613', roughness: 0.45, side: DoubleSide }),
     soil: std({ color: '#2a1d14', roughness: 1 }),
     leaf: std({ map: leafTexture(), alphaTest: 0.45, side: DoubleSide, color: '#7f9a5c', roughness: 0.8 }),

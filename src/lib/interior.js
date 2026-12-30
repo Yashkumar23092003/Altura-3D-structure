@@ -101,8 +101,10 @@ function buildFloor(def) {
     }
   }
 
+  // dark sheets marking where there is no floor, for the plan view only; the skylight on the 3rd is real
+  const voids = new Builder()
   for (const [x0, y, x1, y1] of plan.voids ?? []) {
-    b.block(X(x0), Z(y), X(x1), Z(y1), y0, 0.04, '#2b2f36')
+    ;(floor === 3 ? b : voids).block(X(x0), Z(y), X(x1), Z(y1), y0, 0.04, '#2b2f36')
   }
 
   for (const [x0, y, x1, y1] of plan.walls) b.wall(X(x0), Z(y), X(x1), Z(y1), y0, WALL_H, 0.18, '#6f6a63')
@@ -139,7 +141,7 @@ function buildFloor(def) {
     }
   }
 
-  return { floor, furniture: b.build(), lights: lights.build(), labels }
+  return { floor, furniture: b.build(), lights: lights.build(), voids: voids.parts.length ? voids.build() : null, labels }
 }
 
 /** Geometry (vertex coloured), ceiling light panels and room tags for one floor. */

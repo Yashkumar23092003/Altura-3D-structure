@@ -8,6 +8,7 @@ import { THEMES } from '../lib/themes.js'
 import { makeRng } from '../lib/textures.js'
 import { FLOORS, buildFloorInterior } from '../lib/interior.js'
 import { ROOF_TOP, buildRooftop } from '../lib/rooftop.js'
+import { GROUND_WELL, WELLS } from '../lib/walkCore.js'
 
 const URL = `${import.meta.env.BASE_URL}models/tower.glb`
 const DROP_HEIGHT = 34 // metres each floor falls from
@@ -54,6 +55,32 @@ function lightBays(material, floor) {
         totalEmissiveRadiance *= mix(1.0, (0.25 + 0.75 * r) * max(shop, smoothstep(0.12, 0.6, room)) * 1.5, uBays);`,
       )
   }
+  return material
+}
+
+const wellsOpen = { value: 0 } // 1 = cut the stair wells out of the tower (while indoors), 2 = on the ground floor
+
+/** Leaves the stair wells clear, so the walk-in stairs are not buried in slabs and plan-view stairs. */
+function cutWells(material) {
+  if (material.userData.wells) return material
+  material.userData.wells = true
+  const before = material.onBeforeCompile
+  const [inWell, inGroundWell] = [WELLS, [GROUND_WELL]].map((wells) => wells.map((r) => {
+    const [x0, z0, x1, z1] = r.map((n) => n.toFixed(3))
+    return `(vWell.x > ${x0} && vWell.x < ${x1} && vWell.y > ${z0} && vWell.y < ${z1})`
+  }).join(' || '))
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer)
+    shader.uniforms.uWells = wellsOpen
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWell;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvWell = (modelMatrix * vec4(transformed, 1.0)).xz;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWell;\nuniform float uWells;')
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif (uWells > 0.5 && (${inWell}) || uWells > 1.5 && ${inGroundWell}) discard;`)
+  }
+  material.customProgramCacheKey = () => `wells:${before.toString()}`
+  material.needsUpdate = true
   return material
 }
 
@@ -105,18 +132,20 @@ function prepare(root) {
   // furnished interior, one pair of meshes per floor (layouts from the drawings, see data/plans.js)
   const litByFloor = Object.fromEntries(glass.map((g) => [g.floor, g.lit]))
   const interiors = FLOORS.map((def) => {
-    const { furniture, lights } = buildFloorInterior(def)
+    const { furniture, lights, voids } = buildFloorInterior(def)
     const furnMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, emissive: '#ffd9a0', emissiveIntensity: 0 })
     const lightMat = new MeshBasicMaterial({ toneMapped: false })
-    for (const [geo, material] of [[furniture, furnMat], [lights, lightMat]]) {
+    for (const [geo, material] of [[furniture, furnMat], [lights, lightMat], [voids, furnMat]]) {
+      if (!geo) continue
       const mesh = new Mesh(geo, material)
       mesh.visible = false // revealed with its floor by the build animation
       root.add(mesh)
-      parts.push({ mesh, floor: def.floor, baseY: 0, lift: 0, kind: 'interior', material, ceiling: material === lightMat })
+      parts.push({ mesh, floor: def.floor, baseY: 0, lift: 0, kind: 'interior', material, ceiling: material === lightMat, planOnly: geo === voids })
     }
     return { furnMat, lightMat, lit: litByFloor[def.floor] ?? 0.8 }
   })
 
+  for (const p of parts) if (p.kind !== 'glass') cutWells(p.material)
   return { parts, glass, interiors }
 }
 
@@ -149,6 +178,7 @@ export default function Tower() {
     const inside = showcase && stage === 'inside' ? pick : null
     const selected = showcase ? null : chosen
     bays.value = showcase ? 1 : 0
+    wellsOpen.value = inside === null ? 0 : inside === 0 ? 2 : 1
     b.start ??= now + 0.4
     let moving = !b.done
     let allBuilt = true
@@ -169,7 +199,7 @@ export default function Tower() {
 
       const drop = built ? (1 - easeOutBack(Math.min(t, 1))) * DROP_HEIGHT : 0
       // ceiling panels would cover the plan of the floor being looked at
-      p.mesh.visible = built && p.lift < HIDE_HEIGHT * 0.97 && !(p.ceiling && p.floor === selected) && !hiddenIndoors(p, inside)
+      p.mesh.visible = built && p.lift < HIDE_HEIGHT * 0.97 && !(p.ceiling && p.floor === selected) && !(p.planOnly && p.floor !== selected) && !hiddenIndoors(p, inside)
       p.mesh.position.y = p.baseY + drop + p.lift
     }
     if (allBuilt) b.done = true

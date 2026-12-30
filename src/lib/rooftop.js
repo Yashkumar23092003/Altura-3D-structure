@@ -64,7 +64,7 @@ export function buildRooftop() {
     { floor: 14, kind: 'glass', geometry: mergeGeometries([wall(342, 636, 568, 638), wall(342, 636, 344, 785)]) },
     { floor: 14, kind: 'wall', geometry: mergeGeometries([
       wall(342, 785, 346, 960), wall(342, 956, 580, 960), wall(564, 636, 568, 900), // cafe, kitchen and toilets
-      wall(564, 900, 988, 904), wall(984, 900, 988, 1303), // passage and lift lobby
+      wall(564, 900, 988, 904), wall(984, 960, 988, 1262), // passage (open to the terrace at its end) and lift lobby
       wall(789, 1299, 988, 1303), wall(789, 1262, 793, 1303),
       wall(582, 962, 895, 1262), // lift and stair core
     ]) },

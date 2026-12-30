@@ -1,15 +1,16 @@
 import {
-  BoxGeometry, BufferAttribute, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Matrix4, PlaneGeometry, Quaternion, Shape,
+  BoxGeometry, BufferAttribute, CylinderGeometry, ExtrudeGeometry, IcosahedronGeometry, Matrix4, PlaneGeometry, Path, Quaternion, Shape,
   SphereGeometry, Vector3,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import columns from '../data/columns.json'
-import { PLANS, SHEET_OF } from '../data/plans.js'
+import { CORE, PLANS, SHEET_OF } from '../data/plans.js'
 import { TOUR, outlineOf } from '../data/tour.js'
 import { FLOORS } from './interior.js'
 import { mapper } from './plan.js'
 import { makeRng } from './textures.js'
+import { GROUND_WELL, WELLS, buildStairs } from './walkCore.js'
 
 /**
  * Eye-level interiors for the showcase. Rooms, walls and columns come from the drawings
@@ -369,9 +370,79 @@ function wallBox(k, finish, x0, z0, x1, z1, y, h, t) {
   k.box(finish, [0, h / 2, 0], [len + t, h, t])
 }
 
-function slab(k, finish, outline, y, thickness) {
+/** A framed 2.4 m doorway with its leaf (two when wide) standing open, and wall above. */
+function door(k, [ax, az], [bx, bz], into, y, rise) {
+  const width = Math.hypot(bx - ax, bz - az)
+  const h = 2.4 // as drawn on Section A-A
+  const dir = ax === bx ? [into, 0] : [0, into]
+  k.at((ax + bx) / 2, y, (az + bz) / 2, dir)
+  const hinge = Math.sign((bx - ax) * dir[1] - (bz - az) * dir[0])
+  k.box('plaster', [0, (h + rise) / 2, 0], [width, rise - h, 0.16])
+  k.box('bronze', [0, h - 0.03, 0], [width, 0.06, 0.2])
+  for (const s of [-1, 1]) k.box('bronze', [s * (width / 2 - 0.025), h / 2, 0], [0.05, h, 0.2])
+  const double = width > 1.5
+  const leaf = (double ? width / 2 : width) - 0.08
+  for (const s of double ? [-1, 1] : [hinge]) {
+    k.box('timber', [s * (width / 2 - 0.075), h / 2 - 0.02, 0.1 + leaf / 2], [0.045, h - 0.1, leaf])
+    k.box('bronze', [s * (width / 2 - 0.13), 1.05, leaf], [0.03, 0.3, 0.03])
+  }
+}
+
+/**
+ * Stainless doors, frame, floor indicator and call button on the door side of a lift.
+ * The core's concrete can stand proud of the car, so the doors sit on whatever is outermost.
+ */
+function liftFront(k, [x0, z0, x1, z1], side, y, rise, concrete, open) {
+  const [nx, nz] = SIDES[side]
+  const along = nx ? [z0, z1] : [x0, x1]
+  const mid = (along[0] + along[1]) / 2
+  const width = Math.min(1, along[1] - along[0] - 0.3) // openings are 1.0 m on the plan
+  const sign = nx + nz
+  let face = nx ? (sign > 0 ? x1 : x0) : sign > 0 ? z1 : z0
+  for (const [cx0, cz0, cx1, cz1] of concrete) {
+    const [a, b, lo, hi] = nx ? [cz0, cz1, cx0, cx1] : [cx0, cx1, cz0, cz1]
+    if (b < mid - width / 2 || a > mid + width / 2) continue
+    if (lo > face + 0.4 || hi < face - 0.4) continue
+    face = sign > 0 ? Math.max(face, hi + 0.02) : Math.min(face, lo - 0.02)
+  }
+  const h = Math.min(2.3, rise - 0.6)
+  k.at(nx ? face : mid, y, nx ? mid : face, [nx, nz])
+  // the door wall: a jamb either side and the wall above
+  const span = along[1] - along[0]
+  const jamb = (span - width) / 2
+  for (const s of [-1, 1]) k.box('plaster', [(s * (width + jamb + 0.14)) / 2, (rise - 0.05) / 2, -0.07], [jamb + 0.14, rise - 0.05, 0.14])
+  k.box('plaster', [0, (h + rise - 0.05) / 2, -0.07], [width, rise - 0.05 - h, 0.14])
+  if (open) {
+    const depth = (nx ? x1 - x0 : z1 - z0) - 0.35 + Math.abs(face - (nx ? (sign > 0 ? x1 : x0) : sign > 0 ? z1 : z0))
+    const car = span - 0.4
+    k.box('stone', [0, 0.02, -depth / 2], [car, 0.04, depth])
+    k.box('steel', [0, h / 2, -depth], [car, h, 0.04])
+    for (const s of [-1, 1]) {
+      k.box('steel', [(s * car) / 2, h / 2, -depth / 2 - 0.08], [0.04, h, depth - 0.16])
+      k.box('bronze', [s * (car / 2 - 0.07), 0.95, -depth / 2], [0.04, 0.05, depth - 0.3])
+    }
+    k.box('bronze', [0, 0.95, -depth + 0.07], [car - 0.3, 0.05, 0.04])
+    k.box('plaster', [0, h + 0.03, -depth / 2], [car, 0.04, depth])
+    k.box('glow', [0, h, -depth / 2], [car * 0.5, 0.015, depth * 0.5])
+  } else k.box('dark', [0, h / 2, 0.02], [width, h, 0.02])
+  for (const s of [-1, 1]) {
+    // parked in the jambs when the lift is open
+    k.box('steel', [s * width * (open ? 0.72 : 0.25), h / 2, open ? -0.155 : 0.04], [width / 2 - 0.012, h - 0.02, 0.02])
+    k.box('bronze', [s * (width / 2 + 0.06), h / 2 + 0.05, 0.05], [0.12, h + 0.1, 0.07])
+  }
+  k.box('bronze', [0, h + 0.07, 0.05], [width + 0.24, 0.14, 0.07])
+  k.box('dark', [0, h + 0.27, 0.04], [0.42, 0.16, 0.03])
+  k.box('glow', [0, h + 0.27, 0.06], [0.16, 0.06, 0.01])
+  k.box('bronze', [width / 2 + 0.26, 1.1, 0.04], [0.09, 0.22, 0.03])
+  k.box('glow', [width / 2 + 0.26, 1.12, 0.06], [0.03, 0.03, 0.01])
+}
+
+function slab(k, finish, outline, y, thickness, holes = []) {
   const shape = new Shape()
   outline.forEach(([x, z], i) => shape[i ? 'lineTo' : 'moveTo'](x, -z))
+  for (const [x0, z0, x1, z1] of holes) {
+    shape.holes.push(new Path().moveTo(x0, -z0).lineTo(x1, -z0).lineTo(x1, -z1).lineTo(x0, -z1))
+  }
   const g = new ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false })
   g.rotateX(-Math.PI / 2)
   k.at(0, y, 0, [0, 1]).add(finish, g, [0, 0, 0], [1, 1, 1])
@@ -402,12 +473,13 @@ function buildWalk(floor) {
   const furniture = [] // [x, z, radius], walked around but not through
   const decks = [] // open terraces outside the glass line
 
-  slab(k, 'stone', outline, y0 + 0.005, 0.03)
-  if (roofed) slab(k, 'plaster', outline, top - 0.04, 0.03)
+  slab(k, 'stone', outline, y0 + 0.005, 0.03, floor ? WELLS : [...WELLS, GROUND_WELL])
+  if (roofed) slab(k, 'plaster', outline, top - 0.04, 0.03, WELLS)
 
   for (const [px0, py0, px1, py1] of plan.walls) {
     const [x0, z0, x1, z1] = [X(px0), Z(py0), X(px1), Z(py1)]
-    if (facadeDistance((x0 + x1) / 2, (z0 + z1) / 2, outline) < 0.75) continue // the glass is already there
+    // the glass is already there; short walls that only touch the facade stay
+    if ([0, 0.5, 1].every((t) => facadeDistance(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, outline) < 0.75)) continue
     const parapet = floor === 2 && (py1 < 744 || py0 < 744 || (px0 >= 1097 && px1 >= 1097 && px0 !== px1 && py0 !== py1))
     const shopfront = floor === 1 && ((px0 !== px1 && py0 !== py1) || px0 === 1190)
     if (parapet) {
@@ -420,12 +492,34 @@ function buildWalk(floor) {
     if (px0 === px1 || py0 === py1) solid.push([Math.min(x0, x1) - 0.1, Math.min(z0, z1) - 0.1, Math.max(x0, x1) + 0.1, Math.max(z0, z1) + 0.1])
   }
 
+  for (const [ax, ay, bx, by, into] of plan.doors ?? []) door(k, [X(ax), Z(ay)], [X(bx), Z(by)], into, y0, rise)
+
+  const concrete = []
   for (const [px0, py0, px1, py1] of columns[SHEET_OF[floor]]) {
     const [x0, z0, x1, z1] = [X(px0), Z(py0), X(px1), Z(py1)]
     if (x0 < -19.5) continue // ramp structure outside the facade
     k.at((x0 + x1) / 2, y0, (z0 + z1) / 2, [0, 1])
-    k.box('timber', [0, rise / 2, 0], [x1 - x0 + 0.04, rise, z1 - z0 + 0.04])
+    // columns are timber clad; the long core walls are plastered, or they read as blank wooden slabs
+    const finish = Math.max(x1 - x0, z1 - z0) > 1.5 ? 'plaster' : 'timber'
+    k.box(finish, [0, rise / 2, 0], [x1 - x0 + 0.04, rise, z1 - z0 + 0.04])
     solid.push([x0, z0, x1, z1])
+    concrete.push([x0, z0, x1, z1])
+  }
+
+  buildStairs(k, { floor, y: y0, up: roofed ? FLOORS[floor + 1].y0 - y0 : 0, down: floor ? y0 - FLOORS[floor - 1].y0 : 0, height: rise, solid })
+
+  const core = mapper(CORE.anchor)
+  const lifts = [
+    ...CORE.lifts.map(([name, ...r]) => [core, r, name === 'Lift 2']),
+    ...(plan.lifts ?? []).map(([, a, b, c, d]) => [{ X, Z }, [a, b, c, d, 'e']]),
+  ]
+  for (const [m, [px0, py0, px1, py1, side], open] of lifts) {
+    const car = [m.X(px0), m.Z(py0), m.X(px1), m.Z(py1)]
+    const [x0, z0, x1, z1] = car
+    // the shaft itself, so there is a wall behind the doors where the drawings show no concrete
+    if (!open) k.at((x0 + x1) / 2, y0, (z0 + z1) / 2, [0, 1]).box('plaster', [0, rise / 2, 0], [x1 - x0 - 0.3, rise - 0.08, z1 - z0 - 0.04])
+    solid.push(car)
+    liftFront(k, car, side, y0, rise, concrete, open)
   }
 
   const stops = TOUR[floor].stops.map((stop) => {

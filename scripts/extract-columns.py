@@ -29,6 +29,9 @@ for key, name in SHEETS.items():
         box = [round(v * K) for v in r]
         if box not in rects:
             rects.append(box)
+    if key == 'g':
+        # C20's west end, shown blue on the sheet, is left out for the stair down to the basement
+        rects = [[798, 1135, 858, 1141] if r == [767, 1135, 858, 1141] else r for r in rects]
     out[key] = sorted(rects, key=lambda a: (a[1], a[0]))
     print(key, len(rects))
 
