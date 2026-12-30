@@ -353,6 +353,16 @@ function facadeDistance(x, z, outline) {
   }))
 }
 
+/** Ray-cast point-in-polygon test. */
+function within(polygon, x, z) {
+  let hit = false
+  polygon.forEach(([ax, az], i) => {
+    const [bx, bz] = polygon[(i + 1) % polygon.length]
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) hit = !hit
+  })
+  return hit
+}
+
 function wallBox(k, finish, x0, z0, x1, z1, y, h, t) {
   const len = Math.hypot(x1 - x0, z1 - z0)
   k.at((x0 + x1) / 2, y, (z0 + z1) / 2, [z1 - z0, -(x1 - x0)])
@@ -389,6 +399,8 @@ function buildWalk(floor) {
   const rise = top - y0
   const k = new Kit()
   const solid = [] // footprints furniture must avoid
+  const furniture = [] // [x, z, radius], walked around but not through
+  const decks = [] // open terraces outside the glass line
 
   slab(k, 'stone', outline, y0 + 0.005, 0.03)
   if (roofed) slab(k, 'plaster', outline, top - 0.04, 0.03)
@@ -420,6 +432,7 @@ function buildWalk(floor) {
     const f = frameOf(floor, stop)
     const { x0, z0, x1, z1, y, U, V, D, L, point, height } = f
     const [cx, cz] = point(0, 0)
+    if (stop.open) decks.push([x0, z0, x1, z1])
     const covered = !stop.open && (roofed || stop.set === 'dining')
 
     if (y > y0 + 0.1 || stop.open) {
@@ -448,6 +461,7 @@ function buildWalk(floor) {
     const put = (u, v, dir, clearance, draw) => {
       const [x, z] = point(u, v)
       if (clearance && overlaps(solid, x, z, clearance)) return
+      if (clearance) furniture.push([x, z, clearance])
       k.at(x, y, z, dir)
       draw()
     }
@@ -471,7 +485,27 @@ function buildWalk(floor) {
     }
   })
 
-  return { meshes: k.build(), stops }
+  /** One step from (x, z), sliding along walls and round furniture instead of stopping dead. */
+  const blocked = (x, z) => {
+    const onDeck = decks.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1)
+    if (!onDeck && !within(outline, x, z)) return true
+    return facadeDistance(x, z, outline) < 0.3 || overlaps(solid, x, z, 0.28)
+  }
+  const bumps = (x, z) => furniture.some(([fx, fz, r]) => Math.hypot(x - fx, z - fz) < r + 0.15)
+  const step = (x, z, dx, dz) => {
+    const parts = Math.ceil(Math.hypot(dx, dz) / 0.12) // short strides, so thin walls are not skipped
+    for (let i = 0; i < parts; i++) {
+      const [sx, sz] = [dx / parts, dz / parts]
+      const stuck = bumps(x, z)
+      const go = [[sx, sz], [sx, 0], [0, sz]].find(([mx, mz]) => (mx || mz) && !blocked(x + mx, z + mz) && (stuck || !bumps(x + mx, z + mz)))
+      if (!go) break
+      x += go[0]
+      z += go[1]
+    }
+    return [x, z]
+  }
+
+  return { meshes: k.build(), stops, step }
 }
 
 let cache = { floor: null }

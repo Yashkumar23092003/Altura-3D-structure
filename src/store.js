@@ -15,6 +15,7 @@ export const useStore = create((set) => ({
   stage: CLEAN?.room ? 'inside' : 'hero', // 'hero' looks at the tower, 'entering' flies to a floor, 'inside' stands in a room
   pick: CLEAN?.room ? Math.min(12, Number(room[1]) || 0) : 9, // floor shown in the bar and lit on the tower
   stop: CLEAN?.room ? Math.max(0, Number(room[2]) - 1) : 0, // room within the floor, see data/tour.js
+  hover: null, // floor under the pointer, outlined but not selected
   veil: false, // dark overlay that hides the cut between outside and inside
   photoFlight: true, // the photo-real opening video is still playing, see PhotoLayer
   lowPower: false, // set when the frame rate drops; turns the heavy effects off
@@ -34,7 +35,7 @@ export const useStore = create((set) => ({
   viewRequest: { id: 0, name: 'tower', floor: null }, // bump id to fly the camera
 
   set: (patch) => set(patch),
-  enter: () => set((s) => (s.stage === 'hero' ? { stage: 'entering', stop: 0 } : {})),
+  enter: () => set((s) => (s.stage === 'hero' ? { stage: 'entering', stop: 0, hover: null } : {})),
   leave: () => set({ stage: 'hero', stop: 0 }),
   setMode: (mode) => set({
     mode, stage: 'hero', stop: 0, veil: false, floor: null, playing: false,
@@ -54,6 +55,9 @@ export const useStore = create((set) => ({
       viewRequest: { id: s.viewRequest.id + 1, name: floor === null ? 'tower' : 'floor', floor },
     })),
 }))
+
+/** View requests from buttons and keys, used up by ShowcaseRig on the next frame. */
+export const viewInput = { zoom: 0, reset: false, keys: new Set() }
 
 /** Tiny bridge so animated things can ask the sun to re-render its shadow map. */
 export const shadowBus = { dirty: true }

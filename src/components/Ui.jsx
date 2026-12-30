@@ -115,6 +115,7 @@ function ExploreUi() {
             type="range" min="0" max="24" step="0.05"
             value={s.hour}
             onChange={(e) => s.set({ hour: +e.target.value, playing: false })}
+            onKeyDown={(e) => e.stopPropagation()} // its arrow keys must not also move the view
           />
           <Toggle label="Play day cycle" value={s.playing} onChange={(playing) => s.set({ playing })} />
         </section>
@@ -134,7 +135,7 @@ function ExploreUi() {
           <Toggle label="Cinematic effects" value={s.effects} onChange={(effects) => s.set({ effects })} />
         </section>
 
-        <p className="hint">Drag to rotate · scroll or pinch to zoom</p>
+        <p className="hint">Drag to rotate · scroll or pinch to zoom · right-drag or arrow keys to move</p>
       </aside>
 
       <footer className="note">

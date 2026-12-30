@@ -2,7 +2,9 @@
 
 3D view of the tower and its surroundings, built with React + react-three-fiber. It has two parts:
 
-- **Showcase** (opens first): evening flight down to the tower, point at a floor, press Enter and walk through its rooms.
+- **Showcase** (opens first): evening flight down to the tower, select a floor, press Enter and walk through its rooms.
+  - Tower: drag to turn, scroll or pinch to zoom, right-drag to move, click a floor to select it, double-click to go in.
+  - Rooms: drag to look, scroll or the up/down arrow keys to walk, left/right arrow keys to turn, A/D to sidestep.
 - **Explore the plans** (button, top right): the plan viewer with floors, basements, time of day and colours.
 
 Illustrative only, not the approved design. Room layouts, lifts, stairs, columns and parking follow the drawings in `assets/`; facade, furniture, neighbour heights, trees and vehicles are assumed.

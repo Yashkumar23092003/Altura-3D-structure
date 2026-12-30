@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { Box3, Color, Mesh, MathUtils, MeshBasicMaterial, MeshStandardMaterial, Vector3 } from 'three'
+import { Color, Mesh, MathUtils, MeshBasicMaterial, MeshStandardMaterial } from 'three'
 import { CLEAN, shadowBus, skyState, useStore } from '../store.js'
 import { getMaterials } from '../lib/materials.js'
 import { THEMES } from '../lib/themes.js'
 import { makeRng } from '../lib/textures.js'
 import { FLOORS, buildFloorInterior } from '../lib/interior.js'
+import { ROOF_TOP, buildRooftop } from '../lib/rooftop.js'
 
 const URL = `${import.meta.env.BASE_URL}models/tower.glb`
 const DROP_HEIGHT = 34 // metres each floor falls from
 const FLOOR_DELAY = 0.16 // seconds between floors
 const FLOOR_TIME = 0.9
 const HIDE_HEIGHT = 40 // how far unwanted floors lift away
+const REPLACED = new Set(['12F__wall', 'top__wall', 'roof__wall']) // did not match the terrace sheet, see lib/rooftop.js
 const ROOF_FLOORS = { terrace: 13, top: 14, roof: 15 }
 
 /** "07F" -> 7, "GF" -> 0, "terrace" -> 13 ... so floors can build bottom to top. */
@@ -65,6 +67,10 @@ function prepare(root) {
   root.traverse((mesh) => {
     if (!mesh.isMesh) return
     const name = mesh.name.includes('__') ? mesh.name : mesh.parent.name
+    if (REPLACED.has(name)) {
+      mesh.visible = false
+      return
+    }
     const [prefix, rawKind] = name.split('__')
     const kind = rawKind.replace(/_\d+$/, '')
     if (!mats[kind]) return
@@ -82,6 +88,20 @@ function prepare(root) {
     parts.push({ mesh, floor: floorIndex(prefix), baseY: mesh.position.y, lift: 0, kind, material })
   })
 
+  for (const { floor, kind, geometry } of buildRooftop()) {
+    let material = mats[kind]
+    if (kind === 'glass') {
+      material = lightBays(mats.glass.clone(), 12)
+      glass.push({ floor: 12, material, lit: 0.8, phase: 0 })
+    }
+    const mesh = new Mesh(geometry, material)
+    mesh.castShadow = kind !== 'glass'
+    mesh.receiveShadow = true
+    mesh.visible = false
+    root.add(mesh)
+    parts.push({ mesh, floor, baseY: 0, lift: 0, kind, material })
+  }
+
   // furnished interior, one pair of meshes per floor (layouts from the drawings, see data/plans.js)
   const litByFloor = Object.fromEntries(glass.map((g) => [g.floor, g.lit]))
   const interiors = FLOORS.map((def) => {
@@ -97,18 +117,17 @@ function prepare(root) {
     return { furnMat, lightMat, lit: litByFloor[def.floor] ?? 0.8 }
   })
 
-  const box = new Box3().setFromObject(root)
-  return { parts, glass, interiors, top: box.getCenter(new Vector3()).setY(box.max.y) }
+  return { parts, glass, interiors }
 }
 
-/** The walk-in rooms replace the cut-down plan model; the lift housing would sit in the terraces. */
+/** The walk-in rooms replace the cut-down plan model; so do its walls below the roofs. */
 const hiddenIndoors = (p, inside) =>
-  inside !== null && ((p.kind === 'interior' && p.floor === inside) || (inside === 12 && p.floor > 13))
+  inside !== null && ((p.kind === 'interior' && p.floor === inside) || (inside === 12 && p.floor === 14))
 
 export default function Tower() {
   const gltf = useGLTF(URL)
   const root = useMemo(() => gltf.scene.clone(true), [gltf])
-  const { parts, glass, interiors, top } = useMemo(() => prepare(root), [root])
+  const { parts, glass, interiors } = useMemo(() => prepare(root), [root])
   const beacon = useRef()
   const mast = useRef()
   const wasInside = useRef(null)
@@ -195,11 +214,11 @@ export default function Tower() {
   return (
     <group>
       <primitive object={root} />
-      <mesh ref={mast} position={[top.x, top.y + 1.5, top.z]} castShadow>
+      <mesh ref={mast} position={[ROOF_TOP[0], ROOF_TOP[1] + 1.5, ROOF_TOP[2]]} castShadow>
         <cylinderGeometry args={[0.07, 0.1, 3, 6]} />
         <meshStandardMaterial color="#9aa0a6" metalness={0.8} roughness={0.4} />
       </mesh>
-      <mesh ref={beacon} position={[top.x, top.y + 3.1, top.z]} visible={false}>
+      <mesh ref={beacon} position={[ROOF_TOP[0], ROOF_TOP[1] + 3.1, ROOF_TOP[2]]} visible={false}>
         <sphereGeometry args={[0.28, 12, 12]} />
         <meshBasicMaterial toneMapped={false} />
       </mesh>

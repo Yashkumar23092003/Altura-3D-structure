@@ -33,9 +33,10 @@ function ring({ floor, y0, top }) {
   return g.rotateX(-Math.PI / 2).translate(0, y0 - 0.1, 0)
 }
 
-/** Point at a floor to light it up, click it to go in. */
+/** Point at a floor to outline it, click to select it, double-click (or press Enter) to go in. */
 export default function FloorPick() {
   const pick = useStore((s) => s.pick)
+  const hover = useStore((s) => s.hover)
   const stage = useStore((s) => s.stage)
   const set = useStore((s) => s.set)
   const enter = useStore((s) => s.enter)
@@ -47,9 +48,9 @@ export default function FloorPick() {
   useFrame(({ clock, camera, size }) => {
     if (floorTag.outline) {
       // over a photo the glow is drawn in the page, so trace the floor's silhouette there
-      const { y0, top } = FLOORS[pick]
+      const { y0, top } = FLOORS[hover ?? pick]
       flat.length = 0
-      for (const y of [y0, top]) for (const [x, z] of outlineOf(pick)) {
+      for (const y of [y0, top]) for (const [x, z] of outlineOf(hover ?? pick)) {
         corner.set(x * GROW, y, z * GROW).project(camera)
         flat.push([((corner.x + 1) / 2) * size.width, ((1 - corner.y) / 2) * size.height])
       }
@@ -57,9 +58,10 @@ export default function FloorPick() {
     }
     if (floorTag.element) {
       // the corner that is furthest left on screen, wherever the camera is
-      const { y0, top } = FLOORS[pick]
+      const tagged = hover ?? pick
+      const { y0, top } = FLOORS[tagged]
       let left = null
-      for (const [x, z] of outlineOf(pick)) {
+      for (const [x, z] of outlineOf(tagged)) {
         corner.set(x, (y0 + top) / 2, z).project(camera)
         if (!left || corner.x < left[0]) left = [corner.x, corner.y]
       }
@@ -76,18 +78,25 @@ export default function FloorPick() {
           key={f.floor}
           geometry={rings[i]}
           visible={false} // still found by the pointer
-          onPointerMove={(e) => { e.stopPropagation(); if (!e.buttons && e.pointerType !== 'touch') set({ pick: f.floor }) }}
+          onPointerMove={(e) => { e.stopPropagation(); if (!e.buttons && e.pointerType !== 'touch' && hover !== f.floor) set({ hover: f.floor }) }}
           onPointerOver={() => { document.body.style.cursor = 'pointer' }}
-          onPointerOut={() => { document.body.style.cursor = '' }}
+          onPointerOut={() => {
+            document.body.style.cursor = ''
+            if (useStore.getState().hover === f.floor) set({ hover: null })
+          }}
           onClick={(e) => {
             e.stopPropagation()
             if (e.delta > 6) return // that was a drag
-            // touch screens have no hover: the first tap selects, the second goes in
-            if (useStore.getState().pick === f.floor) enter()
-            else set({ pick: f.floor })
+            set({ pick: f.floor })
           }}
+          onDoubleClick={(e) => { e.stopPropagation(); set({ pick: f.floor }); enter() }}
         />
       ))}
+      {hover !== null && hover !== pick && (
+        <lineSegments geometry={edges[hover]} renderOrder={6}>
+          <lineBasicMaterial color="#ffe3b5" transparent opacity={0.6} toneMapped={false} fog={false} />
+        </lineSegments>
+      )}
       <mesh geometry={rings[pick]} renderOrder={5}>
         <meshBasicMaterial ref={glow} color="#ffd9a0" transparent opacity={0.22} blending={AdditiveBlending} depthWrite={false} toneMapped={false} fog={false} />
       </mesh>

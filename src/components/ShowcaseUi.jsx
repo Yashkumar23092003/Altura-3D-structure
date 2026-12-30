@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { CLEAN, useStore } from '../store.js'
-import { TOWER_PHOTO } from '../lib/photos.js'
+import { CLEAN, useStore, viewInput } from '../store.js'
+import { TOWER_PHOTO, roomPhoto } from '../lib/photos.js'
 import PhotoLayer from './PhotoLayer.jsx'
+import MiniMap from './MiniMap.jsx'
 import { floorTag } from './FloorPick.jsx'
 import { FLOORS } from '../lib/interior.js'
 import { TOUR, floorCode, plateArea } from '../data/tour.js'
@@ -37,7 +38,7 @@ function FloorBar() {
 
 /** Floor number beside the lit floor; FloorPick moves it. */
 function FloorTag() {
-  const pick = useStore((s) => s.pick)
+  const pick = useStore((s) => s.hover ?? s.pick)
   return (
     <>
       {TOWER_PHOTO && <svg className="floor-glow"><path ref={(el) => { floorTag.outline = el }} /></svg>}
@@ -48,8 +49,31 @@ function FloorTag() {
   )
 }
 
-/** Room name plus the ways on: the next room and back to the tower. */
-function RoomNav() {
+const TOUCH = window.matchMedia('(pointer: coarse)').matches
+
+/** Zoom buttons and a reminder of the gestures. A photo has one fixed camera, so it needs neither. */
+function ViewControls() {
+  const inside = useStore((s) => s.stage === 'inside')
+  const photo = useStore((s) => (s.stage === 'inside' ? roomPhoto(s.pick, s.stop) : TOWER_PHOTO))
+  if (photo) return inside ? null : <div className="view-controls"><p>Click a floor to select it</p></div>
+  const nudge = (d) => () => { viewInput.zoom += d }
+  const hints = inside
+    ? TOUCH ? ['Drag to look', 'Pinch to walk'] : ['Drag to look', 'Scroll or ↑ ↓ to walk', '← → to turn']
+    : TOUCH ? ['Drag to turn', 'Pinch to zoom', 'Tap a floor'] : ['Drag to turn', 'Scroll to zoom', 'Right-drag to move', 'Click a floor to select it']
+  return (
+    <div className="view-controls">
+      <p>{hints.map((h) => <span key={h}>{h}</span>)}</p>
+      <div>
+        <button onClick={nudge(0.3)} aria-label={inside ? 'Walk forward' : 'Zoom in'} title={inside ? 'Walk forward' : 'Zoom in'}>+</button>
+        <button onClick={nudge(-0.3)} aria-label={inside ? 'Walk back' : 'Zoom out'} title={inside ? 'Walk back' : 'Zoom out'}>−</button>
+        <button className="reset" onClick={() => { viewInput.reset = true }}>Reset view</button>
+      </div>
+    </div>
+  )
+}
+
+/** While in a room: the 2D layout, the room name and the ways on to other rooms and back to the tower. */
+function Inside() {
   const pick = useStore((s) => s.pick)
   const stop = useStore((s) => s.stop)
   const { goTo, leave } = useNavigation()
@@ -57,6 +81,7 @@ function RoomNav() {
   const next = (stop + 1) % stops.length
   return (
     <>
+      <MiniMap onGo={goTo} />
       <button className="spot left" onClick={() => goTo(next)}>
         <i>←</i><span><small>Continue to</small>{stops[next].title}</span>
       </button>
@@ -127,8 +152,8 @@ function Page() {
     const onKey = (e) => {
       const s = useStore.getState()
       if (s.stage === 'hero') {
-        if (e.key === 'ArrowUp') s.set({ pick: Math.min(LAST, s.pick + 1) })
-        if (e.key === 'ArrowDown') s.set({ pick: Math.max(0, s.pick - 1) })
+        if (e.key === 'PageUp') s.set({ pick: Math.min(LAST, s.pick + 1) })
+        if (e.key === 'PageDown') s.set({ pick: Math.max(0, s.pick - 1) })
         if (e.key === 'Enter' && e.target.tagName !== 'BUTTON') s.enter()
       } else if (e.key === 'Escape') {
         s.leave()
@@ -149,8 +174,8 @@ function Page() {
         <button className="plans" onClick={() => setMode('explore')}>Explore the plans</button>
       </header>
       <Welcome />
-      {stage === 'hero' && !flying && <><FloorTag /><FloorBar /></>}
-      {stage === 'inside' && <RoomNav />}
+      {stage === 'hero' && !flying && <><FloorTag /><FloorBar /><ViewControls /></>}
+      {stage === 'inside' && <><Inside /><ViewControls /></>}
       <p className="small-print">
         Illustrative only, not the approved design. Facade, finishes, furniture and surroundings are assumed. Map data ©{' '}
         <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL).

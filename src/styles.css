@@ -148,6 +148,15 @@ section > .toggle { margin-top: 2px; }
 .spot small { display: block; font: 400 12px/1.3 system-ui, sans-serif; opacity: .75; }
 @keyframes fade { from { opacity: 0; } }
 
+/* zoom buttons and gesture hints: above the bar on the tower page, bottom right in rooms */
+.view-controls { position: absolute; right: 34px; bottom: 142px; display: grid; justify-items: end; gap: 10px; }
+.view-controls div { display: flex; gap: 6px; }
+.view-controls p { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 16px; margin: 0; padding: 6px 12px; border-radius: 6px; background: rgba(20, 12, 7, .72); font-size: 13px; }
+.showcase .view-controls button { min-width: 40px; height: 40px; padding: 0; border: 1px solid rgba(251, 243, 230, .35); border-radius: 6px; background: rgba(20, 12, 7, .78); color: var(--cream); font-size: 20px; line-height: 1; }
+.showcase .view-controls .reset { padding: 0 14px; font-size: 13px; }
+.showcase .view-controls button:hover { background: rgba(58, 34, 18, .95); border-color: var(--gold); }
+.inside .view-controls { bottom: 44px; animation: fade .8s 2.4s ease both; }
+
 .room-title { position: absolute; left: 36px; bottom: 44px; text-shadow: 0 1px 14px rgba(0, 0, 0, .7); animation: fade .8s 2.4s ease both; }
 .room-title > span { font-size: 13px; }
 .room-title em { display: block; margin: 3px 0 10px; font: italic 400 34px/1.1 var(--serif); }
@@ -172,6 +181,26 @@ section > .toggle { margin-top: 2px; }
   .showcase .spot.left { left: 12px; } .showcase .spot.right { right: 12px; }
   .spot span { font-size: 15px; } .spot i { width: 32px; height: 32px; }
   .showcase .spot { top: auto; bottom: 150px; gap: 8px; }
+  .view-controls { right: 12px; bottom: 206px; } .view-controls p { max-width: 240px; font-size: 12px; }
+  .inside .view-controls { bottom: 58px; } .inside .view-controls p { display: none; }
   .room-title { left: 18px; bottom: 54px; } .room-title em { font-size: 27px; }
 }
 @media (prefers-reduced-motion: reduce) { .showcase * { animation-duration: .01s !important; animation-delay: 0s !important; transition-duration: .01s !important; } }
+
+/* 2D layout with the visitor's position, shown while walking a floor */
+.mini-map { position: absolute; top: 104px; left: 34px; width: 320px; height: min(320px, 44vh); padding: 8px; box-sizing: border-box; border: 1px solid rgba(226, 184, 119, .5); border-radius: 10px; background: rgba(30, 18, 10, .82); }
+.mini-map .floor { fill: #f3eadb; }
+.mini-map .room { fill: transparent; pointer-events: all; cursor: pointer; outline: none; }
+.mini-map .room:hover, .mini-map .room:focus-visible { fill: rgba(226, 184, 119, .35); }
+.mini-map .room.here { fill: rgba(226, 184, 119, .6); }
+.mini-map text { fill: #2a1c10; font-family: system-ui, sans-serif; font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.mini-map g { pointer-events: none; }
+.mini-map .lift { fill: #b9ae9c; stroke: #4a3a2c; stroke-width: .25; }
+.mini-map .stair { fill: #d8cdba; stroke: #4a3a2c; stroke-width: .25; }
+.mini-map .walls { fill: none; stroke: #4a3a2c; stroke-width: .35; }
+.mini-map .column { fill: #21140b; }
+.mini-map .facing { fill: rgba(224, 36, 36, .3); }
+.mini-map .dot { fill: #e02424; stroke: #fff; stroke-width: .35; }
+/* the ways on sit lower, clear of the layout */
+@media (min-width: 721px) { .showcase .spot { top: 66%; } }
+@media (max-width: 720px) { .mini-map { top: 72px; left: 18px; width: 200px; height: min(200px, 30vh); } .mini-map text { display: none; } }

@@ -34,7 +34,7 @@ const easeInOut = (t) => t * t * (3 - 2 * t)
 
 /** Orbit controls plus smooth fly-to animations between named viewpoints. */
 export default function CameraRig() {
-  const { camera, size } = useThree()
+  const { camera, gl, size } = useThree()
   const controls = useRef()
   const tween = useRef(null)
   const viewId = useStore((s) => s.viewRequest.id)
@@ -59,6 +59,22 @@ export default function CameraRig() {
     controls.current.enabled = false
   }, [viewId]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Touching the view stops a flight at once, and the arrow keys slide the view about.
+  useEffect(() => {
+    const el = gl.domElement.parentElement // hears the event before OrbitControls does
+    const takeOver = () => {
+      tween.current = null
+      controls.current.enabled = true
+    }
+    el.addEventListener('pointerdown', takeOver, true)
+    el.addEventListener('wheel', takeOver, true)
+    controls.current.listenToKeyEvents(window)
+    return () => {
+      el.removeEventListener('pointerdown', takeOver, true)
+      el.removeEventListener('wheel', takeOver, true)
+    }
+  }, [gl])
+
   useFrame((_, dt) => {
     const tw = tween.current
     if (!tw) return
@@ -77,7 +93,10 @@ export default function CameraRig() {
       ref={controls}
       makeDefault
       maxPolarAngle={1.52}
+      minDistance={12}
       maxDistance={900}
+      zoomToCursor
+      keyPanSpeed={28}
       enableDamping
       dampingFactor={0.08}
       autoRotate={autoRotate}
